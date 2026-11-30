@@ -107,7 +107,8 @@ jobs:
           mvn -B versions:use-dep-version \
             -Dincludes=org.rascalmpl:typepal \
             -DdepVersion=${{ steps.typepal-override.outputs.typepal_dep_version }} \
-            -DforceVersion=true
+            -DforceVersion=true \
+            -DprocessProperties
         working-directory: deps/rascal
 
       # in most cases, if typepal isn't changed, we read it from the pom.xml, to know which version to user
