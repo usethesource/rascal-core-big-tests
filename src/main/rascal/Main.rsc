@@ -194,7 +194,7 @@ int main(
     bool clean=true, // do a clean of the to build folders
     bool incremental=true,
     loc repoFolder = |tmp:///repo/|,
-    loc rascalJar=|home:///.m2/repository/org/rascalmpl/rascal/0.41.0-RC46/rascal-0.41.0-RC46.jar|,
+    loc rascalJar=|home:///.m2/repository/org/rascalmpl/rascal/0.43.3/rascal-0.43.3.jar|,
     bool runTest = true,
     set[str] tests = {/*all*/}
     ) {
