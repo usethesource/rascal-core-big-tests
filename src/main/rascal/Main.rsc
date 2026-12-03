@@ -4,6 +4,7 @@ import String;
 import IO;
 import List;
 import Location;
+import Set;
 import util::Reflective;
 import util::SystemAPI;
 import util::FileSystem;
@@ -191,6 +192,7 @@ int main(
     loc packageTarget = |relative:///target/rewrittenClasses|,
     bool full=true, // do a full clone
     bool clean=true, // do a clean of the to build folders
+    bool incremental=true,
     loc repoFolder = |tmp:///repo/|,
     loc rascalJar=|home:///.m2/repository/org/rascalmpl/rascal/0.41.0-RC46/rascal-0.41.0-RC46.jar|,
     bool runTest = true,
@@ -269,6 +271,14 @@ int main(
         testModules = sort([mname | f <- rascalFiles, str mname := getModuleName(f, p), any(pref <- proj.testPrefixes, startsWith(mname, pref))]);
 
         result += run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, sourceFiles, maxCores), "-modules", *[ "<f>" | f <- sourceFiles]]);
+        if (incremental) {
+            // Throw away every other TPL
+            tpls = sort(find(p.bin, "tpl"));
+            for (i <- index(tpls), i % 2 == 0) {
+                remove(tpls[i]);
+            }
+            result += run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, sourceFiles, maxCores), "-modules", *[ "<f>" | f <- sourceFiles]], note="incremental");
+        }
         if (package) {
             result += run("org.rascalmpl.shell.RascalPackage", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = ["-sourceLookup", "<rascalJar>", "-relocatedClasses", "<resolve(rProjectRoot, packageTarget)>"]);
         }
@@ -347,10 +357,11 @@ int run(
     list[loc] rascalFiles,
     str memory,
     loc rascalJar,
-    list[str] extraArgs = []
+    list[str] extraArgs = [],
+    str note = ""
 ) {
     result = 0;
-    println("*** Starting: <class> on <projectName> (<size(rascalFiles)>)");
+    println("*** Starting: <class><note? ? " (<note>)" : ""> on <projectName> (<size(rascalFiles)>)");
     startTime = realTime();
     runner = createProcess("java", args=[
         "-Xmx<memory>",

@@ -37,6 +37,12 @@ on:
         description: 'Run the typechecker on the compiler'
         required: true
         default: 'true'
+
+      do_incremental_check:
+        description: 'Run incremental check after full clean check'
+        required: true
+        default: 'true'
+
       do_package:
         description: 'Run the packager'
         required: true
@@ -166,5 +172,6 @@ jobs:
             --repoFolder "|cwd:///repos|" \
             --full false \
             --clean \
+            --incremental "${{inputs.do_incremental_check}}" \
             --package "${{inputs.do_package}}" \
             --tests ${{ matrix.target }}
