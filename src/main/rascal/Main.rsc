@@ -379,7 +379,7 @@ int run(
         result += code;
         stopTime = realTime();
         elapsedTime = (stopTime - startTime) / 1000;
-        println("*** Finished: <class> on <projectName> < code == 0 ? "✅" : "❌ Failed with error <code>"> (<elapsedTime>s)");
+        println("*** Finished: <class><note? ? " (<note>)" : ""> on <projectName> < code == 0 ? "✅" : "❌ Failed with error <code>"> (<elapsedTime>s)");
         stats += <projectName, class, code, elapsedTime>;
     }
     catch ex :{
