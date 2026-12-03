@@ -361,7 +361,8 @@ int run(
     str note = ""
 ) {
     result = 0;
-    println("*** Starting: <class><note? ? " (<note>)" : ""> on <projectName> (<size(rascalFiles)>)");
+    jobName = class + (note? ? " (<note>)" : "");
+    println("*** Starting: <jobName> on <projectName> (<size(rascalFiles)>)");
     startTime = realTime();
     runner = createProcess("java", args=[
         "-Xmx<memory>",
@@ -379,8 +380,8 @@ int run(
         result += code;
         stopTime = realTime();
         elapsedTime = (stopTime - startTime) / 1000;
-        println("*** Finished: <class><note? ? " (<note>)" : ""> on <projectName> < code == 0 ? "✅" : "❌ Failed with error <code>"> (<elapsedTime>s)");
-        stats += <projectName, class, code, elapsedTime>;
+        println("*** Finished: <jobName> on <projectName> < code == 0 ? "✅" : "❌ Failed with error <code>"> (<elapsedTime>s)");
+        stats += <projectName, jobName, code, elapsedTime>;
     }
     catch ex :{
         println("Running the runner for <projectName> crashed with <ex>");
