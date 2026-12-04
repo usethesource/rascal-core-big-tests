@@ -268,15 +268,14 @@ int main(
         iprintln(p);
         rProjectRoot = resolveLocation(p.projectRoot);
         <rascalFiles, sourcesAndTpls> = moduleSourcesAndTpls(p);
-        sourceFiles = sourcesAndTpls<0>;
-        if ([] == sourceFiles) {
+        if ([] == sourcesAndTpls<0>) {
             println("No source files. Skipping compilation and packaging.");
             continue;
         }
 
         testModules = sort([mname | f <- rascalFiles, str mname := getModuleName(f, p), any(pref <- proj.testPrefixes, startsWith(mname, pref))]);
 
-        result += run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, sourceFiles, maxCores), "-modules", *[ "<f>" | f <- sourceFiles]]);
+        result += runCompile(n, proj, p, rProjectRoot, sourcesAndTpls<0>, sourcesAndTpls<1>, memory, maxCores, rascalJar);
         if (incremental) {
             // Throw away every other TPL
             incrementalIndices = [i | i <- index(sourcesAndTpls), i % 2 == 0];
@@ -285,10 +284,11 @@ int main(
                 remove(tpl);
                 append source;
             }
-            result += run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, modifiedSourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, modifiedSourceFiles, maxCores), "-modules", *[ "<f>" | f <- modifiedSourceFiles]], note="incremental");
+            // Run again with only the modified source modules as arguments, and expect all TPLs to be present again.
+            result += runCompile(n, proj, p, rProjectRoot, modifiedSourceFiles, sourcesAndTpls<1>, memory, maxCores, rascalJar, note="incremental");
         }
         if (package) {
-            result += run("org.rascalmpl.shell.RascalPackage", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = ["-sourceLookup", "<rascalJar>", "-relocatedClasses", "<resolve(rProjectRoot, packageTarget)>"]);
+            result += run("org.rascalmpl.shell.RascalPackage", n, rProjectRoot, p, sourcesAndTpls<0>, memory, rascalJar, extraArgs = ["-sourceLookup", "<rascalJar>", "-relocatedClasses", "<resolve(rProjectRoot, packageTarget)>"]);
         }
         if (runTest) {
             result += runTests(testModules, rascalJar, repoFolder, n, proj, p, pcfgs);
@@ -303,6 +303,21 @@ int main(
         }
     }
     return result;
+}
+
+int runCompile(str n, Project proj, PathConfig p, loc rProjectRoot, list[loc] sourceFiles, list[loc] expectedTplFiles, str memory, int maxCores, loc rascalJar, str note="") {
+    res = run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, sourceFiles, maxCores), "-modules", *[ "<f>" | f <- sourceFiles]], note=note);
+    missingTpls = [tpl | tpl <- expectedTplFiles, !exists(tpl)];
+    if (!isEmpty(missingTpls)) {
+        println("*** Missing TPLs ❌");
+        fcfg = fileConfig();
+        missingModuleNames = [<tpl, binModule(tpl, p, fcfg)> | tpl <- missingTpls];
+        l = max({size(name) | name <- missingModuleNames<1>});
+        for (tpl <- missingTpls) {
+            println("  - <left(binModule(tpl, p, fcfg), l)> at <tpl>");
+        }
+    }
+    return res + size(missingTpls);
 }
 
 tuple[list[loc], lrel[loc, loc]] moduleSourcesAndTpls(PathConfig p) {
@@ -376,7 +391,7 @@ int run(
     str note = ""
 ) {
     result = 0;
-    jobName = class + (note? ? " (<note>)" : "");
+    jobName = class + (note == "" ? "" : " (<note>)");
     println("*** Starting: <jobName> on <projectName> (<size(rascalFiles)>)");
     startTime = realTime();
     runner = createProcess("java", args=[
