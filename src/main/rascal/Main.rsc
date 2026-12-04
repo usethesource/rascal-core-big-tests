@@ -266,8 +266,9 @@ int main(
             }
         }
         iprintln(p);
-        rProjectRoot = resolveLocation(p.projectRoot);
-        <rascalFiles, sourcesAndTpls> = moduleSourcesAndTpls(p);
+        loc projectRoot = repoFolder + n; // This is a git project root. It might differ from p.projectRoot, which points to a Rascal project root instead
+        rProjectRoot = resolveLocation(projectRoot);
+        <rascalFiles, sourcesAndTpls> = moduleSourcesAndTpls(p, projectRoot, rProjectRoot);
         if ([] == sourcesAndTpls<0>) {
             println("No source files. Skipping compilation and packaging.");
             continue;
@@ -320,9 +321,9 @@ int runCompile(str n, Project proj, PathConfig p, loc rProjectRoot, list[loc] so
     return res + size(missingTpls);
 }
 
-tuple[list[loc], lrel[loc, loc]] moduleSourcesAndTpls(PathConfig p) {
+tuple[list[loc], lrel[loc, loc]] moduleSourcesAndTpls(PathConfig p, loc gitProjectRoot, loc rGitProjectRoot) {
     fcfg = fileConfig();
-    rascalFiles = sort({*find(s, "rsc") | s <- p.srcs, (startsWith(s.path, p.projectRoot.path) || startsWith(s.path, resolveLocation(p.projectRoot).path))});
+    rascalFiles = sort({*find(s, "rsc") | s <- p.srcs, (startsWith(s.path, gitProjectRoot.path) || startsWith(s.path, rGitProjectRoot.path))});
     sourceFiles = [<f, binFile(srcsModule(f, p, fcfg), p, fcfg)> | f <- rascalFiles, !isIgnored(f, p.ignores)];
     return <rascalFiles, sourceFiles>;
 }
