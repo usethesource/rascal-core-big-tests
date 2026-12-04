@@ -4,6 +4,7 @@ import String;
 import IO;
 import List;
 import Location;
+import Set;
 import util::Reflective;
 import util::SystemAPI;
 import util::FileSystem;
@@ -156,7 +157,14 @@ int updateRepos(Projects projs, loc repoFolder, bool full) {
         }
         else {
             println("**** Cloning <n> (branch/tag: <proj.branch>)");
-            extraArgs = full ? [] : ["--single-branch", "--branch", proj.branch, "--depth", "1"];
+            extraArgs = [];
+            if (!full) {
+                if (startsWith(proj.branch, "refs/") || /^[0-9a-f]+$/ := proj.branch) {
+                    extraArgs += ["--revision", proj.branch, "--depth", "1"];
+                } else {
+                    extraArgs += ["--branch", proj.branch, "--depth", "1"];
+                }
+            }
             checkOutput("clone", execWithCode("git", args=["clone", *extraArgs, proj.repo.uri, n], workingDir=repoFolder));
         }
     }
@@ -191,8 +199,9 @@ int main(
     loc packageTarget = |relative:///target/rewrittenClasses|,
     bool full=true, // do a full clone
     bool clean=true, // do a clean of the to build folders
+    bool incremental=true,
     loc repoFolder = |tmp:///repo/|,
-    loc rascalJar=|home:///.m2/repository/org/rascalmpl/rascal/0.41.0-RC46/rascal-0.41.0-RC46.jar|,
+    loc rascalJar=|home:///.m2/repository/org/rascalmpl/rascal/0.43.3/rascal-0.43.3.jar|,
     bool runTest = true,
     set[str] tests = {/*all*/}
     ) {
@@ -257,20 +266,30 @@ int main(
             }
         }
         iprintln(p);
-        loc projectRoot = repoFolder + n;
+        loc projectRoot = repoFolder + n; // This is a git project root. It might differ from p.projectRoot, which points to a Rascal project root instead
         rProjectRoot = resolveLocation(projectRoot);
-        rascalFiles = sort([*{*find(s, "rsc") | s <- p.srcs, (startsWith(s.path, projectRoot.path) || startsWith(s.path, rProjectRoot.path))}]);
-        sourceFiles = [f | f <- rascalFiles, !isIgnored(f, p.ignores)];
-        if ([] == sourceFiles) {
+        <rascalFiles, sourcesAndTpls> = moduleSourcesAndTpls(p, projectRoot, rProjectRoot);
+        if ([] == sourcesAndTpls<0>) {
             println("No source files. Skipping compilation and packaging.");
             continue;
         }
 
         testModules = sort([mname | f <- rascalFiles, str mname := getModuleName(f, p), any(pref <- proj.testPrefixes, startsWith(mname, pref))]);
 
-        result += run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, sourceFiles, maxCores), "-modules", *[ "<f>" | f <- sourceFiles]]);
+        result += runCompile(n, proj, p, rProjectRoot, sourcesAndTpls<0>, sourcesAndTpls<1>, memory, maxCores, rascalJar);
+        if (incremental) {
+            // Throw away every other TPL
+            incrementalIndices = [i | i <- index(sourcesAndTpls), i % 2 == 0];
+            modifiedSourceFiles = for (i <- incrementalIndices) {
+                <source, tpl> = sourcesAndTpls[i];
+                remove(tpl);
+                append source;
+            }
+            // Run again with only the modified source modules as arguments, and expect all TPLs to be present again.
+            result += runCompile(n, proj, p, rProjectRoot, modifiedSourceFiles, sourcesAndTpls<1>, memory, maxCores, rascalJar, note="incremental");
+        }
         if (package) {
-            result += run("org.rascalmpl.shell.RascalPackage", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = ["-sourceLookup", "<rascalJar>", "-relocatedClasses", "<resolve(rProjectRoot, packageTarget)>"]);
+            result += run("org.rascalmpl.shell.RascalPackage", n, rProjectRoot, p, sourcesAndTpls<0>, memory, rascalJar, extraArgs = ["-sourceLookup", "<rascalJar>", "-relocatedClasses", "<resolve(rProjectRoot, packageTarget)>"]);
         }
         if (runTest) {
             result += runTests(testModules, rascalJar, repoFolder, n, proj, p, pcfgs);
@@ -285,6 +304,29 @@ int main(
         }
     }
     return result;
+}
+
+int runCompile(str n, Project proj, PathConfig p, loc rProjectRoot, list[loc] sourceFiles, list[loc] expectedTplFiles, str memory, int maxCores, loc rascalJar, str note="") {
+    res = run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, sourceFiles, maxCores), "-modules", *[ "<f>" | f <- sourceFiles]], note=note);
+    missingTpls = [tpl | tpl <- expectedTplFiles, !exists(tpl)];
+    if (!isEmpty(missingTpls)) {
+        println("*** Missing TPLs ❌");
+        fcfg = fileConfig();
+        missingModuleNames = [<tpl, binModule(tpl, p, fcfg)> | tpl <- missingTpls];
+        l = max({size(name) | name <- missingModuleNames<1>});
+        for (tpl <- missingTpls) {
+            println("  - <left(binModule(tpl, p, fcfg), l)> at <tpl>");
+        }
+    }
+    return res + size(missingTpls);
+}
+
+tuple[list[loc], lrel[loc, loc]] moduleSourcesAndTpls(PathConfig p, loc gitProjectRoot, loc rGitProjectRoot) {
+    fcfg = fileConfig();
+    rascalFiles = sort({*find(s, "rsc") | s <- p.srcs, (startsWith(s.path, gitProjectRoot.path) || startsWith(s.path, rGitProjectRoot.path))});
+    // replace '-' with '_': workaround for https://github.com/usethesource/rascal/issues/3036
+    sourceFiles = [<f, binFile(replaceAll(srcsModule(f, p, fcfg), "-", "_"), p, fcfg)> | f <- rascalFiles, !isIgnored(f, p.ignores)];
+    return <rascalFiles, sourceFiles>;
 }
 
 str findUniqueName(str basename, loc dir, str extension = "rsc") {
@@ -347,10 +389,12 @@ int run(
     list[loc] rascalFiles,
     str memory,
     loc rascalJar,
-    list[str] extraArgs = []
+    list[str] extraArgs = [],
+    str note = ""
 ) {
     result = 0;
-    println("*** Starting: <class> on <projectName> (<size(rascalFiles)>)");
+    jobName = class + (note == "" ? "" : " (<note>)");
+    println("*** Starting: <jobName> on <projectName> (<size(rascalFiles)>)");
     startTime = realTime();
     runner = createProcess("java", args=[
         "-Xmx<memory>",
@@ -368,8 +412,8 @@ int run(
         result += code;
         stopTime = realTime();
         elapsedTime = (stopTime - startTime) / 1000;
-        println("*** Finished: <class> on <projectName> < code == 0 ? "✅" : "❌ Failed with error <code>"> (<elapsedTime>s)");
-        stats += <projectName, class, code, elapsedTime>;
+        println("*** Finished: <jobName> on <projectName> < code == 0 ? "✅" : "❌ Failed with error <code>"> (<elapsedTime>s)");
+        stats += <projectName, jobName, code, elapsedTime>;
     }
     catch ex :{
         println("Running the runner for <projectName> crashed with <ex>");

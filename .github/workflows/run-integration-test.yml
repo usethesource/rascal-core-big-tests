@@ -4,28 +4,28 @@ on:
   workflow_dispatch:
     inputs:
       rascal_branch_build:
-        description: 'rascal branch/tag to build jar'
+        description: 'rascal branch/tag/commit to build jar'
         required: true
         default: 'main'
 
       typepal_branch_build:
-        description: 'typepal branch/tag to build jar. Default: version in rascal/pom.xml.'
+        description: 'typepal branch/tag/commit to build jar. Default: version in rascal/pom.xml.'
         required: false
 
       rascal_branch_check:
-        description: 'rascal branch/tag to be typechecked (standard library). Default: configured in Main.rsc.'
+        description: 'rascal branch/tag/commit to be typechecked (standard library). Default: configured in Main.rsc.'
         required: false
 
       typepal_branch_check:
-        description: 'typepal branch/tag to be typechecked. Default: configured in Main.rsc.'
+        description: 'typepal branch/tag/commit to be typechecked. Default: configured in Main.rsc.'
         required: false
 
       rascal_lsp_branch_check:
-        description: 'rascal-lsp branch/tag to be typechecked. Default: configured in Main.rsc.'
+        description: 'rascal-lsp branch/tag/commit to be typechecked. Default: configured in Main.rsc.'
         required: false
 
       rascal_lsp_all_branch_check:
-        description: 'rascal-lsp-all branch/tag to be typechecked. Default: configured in Main.rsc.'
+        description: 'rascal-lsp-all branch/tag/commit to be typechecked. Default: configured in Main.rsc.'
         required: false
 
       dependencies_on_lib_path:
@@ -37,6 +37,12 @@ on:
         description: 'Run the typechecker on the compiler'
         required: true
         default: 'true'
+
+      do_incremental_check:
+        description: 'Run incremental check after full clean check'
+        required: true
+        default: 'true'
+
       do_package:
         description: 'Run the packager'
         required: true
@@ -166,5 +172,6 @@ jobs:
             --repoFolder "|cwd:///repos|" \
             --full false \
             --clean \
+            --incremental "${{inputs.do_incremental_check}}" \
             --package "${{inputs.do_package}}" \
             --tests ${{ matrix.target }}
