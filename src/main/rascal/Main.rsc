@@ -157,7 +157,14 @@ int updateRepos(Projects projs, loc repoFolder, bool full) {
         }
         else {
             println("**** Cloning <n> (branch/tag: <proj.branch>)");
-            extraArgs = full ? [] : ["--single-branch", "--branch", proj.branch, "--depth", "1"];
+            extraArgs = [];
+            if (!full) {
+                if (startsWith(proj.branch, "refs/") || /^[0-9a-f]+$/ := proj.branch) {
+                    extraArgs += ["--revision", proj.branch, "--depth", "1"];
+                } else {
+                    extraArgs += ["--branch", proj.branch, "--depth", "1"];
+                }
+            }
             checkOutput("clone", execWithCode("git", args=["clone", *extraArgs, proj.repo.uri, n], workingDir=repoFolder));
         }
     }
