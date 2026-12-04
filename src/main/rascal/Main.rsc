@@ -259,10 +259,9 @@ int main(
             }
         }
         iprintln(p);
-        loc projectRoot = repoFolder + n;
-        rProjectRoot = resolveLocation(projectRoot);
-        rascalFiles = sort([*{*find(s, "rsc") | s <- p.srcs, (startsWith(s.path, projectRoot.path) || startsWith(s.path, rProjectRoot.path))}]);
-        sourceFiles = [f | f <- rascalFiles, !isIgnored(f, p.ignores)];
+        rProjectRoot = resolveLocation(p.projectRoot);
+        <rascalFiles, sourcesAndTpls> = moduleSourcesAndTpls(p);
+        sourceFiles = sourcesAndTpls<0>;
         if ([] == sourceFiles) {
             println("No source files. Skipping compilation and packaging.");
             continue;
@@ -273,11 +272,13 @@ int main(
         result += run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, sourceFiles, maxCores), "-modules", *[ "<f>" | f <- sourceFiles]]);
         if (incremental) {
             // Throw away every other TPL
-            tpls = sort(find(p.bin, "tpl"));
-            for (i <- index(tpls), i % 2 == 0) {
-                remove(tpls[i]);
+            incrementalIndices = [i | i <- index(sourcesAndTpls), i % 2 == 0];
+            modifiedSourceFiles = for (i <- incrementalIndices) {
+                <source, tpl> = sourcesAndTpls[i];
+                remove(tpl);
+                append source;
             }
-            result += run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, sourceFiles, maxCores), "-modules", *[ "<f>" | f <- sourceFiles]], note="incremental");
+            result += run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, modifiedSourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, modifiedSourceFiles, maxCores), "-modules", *[ "<f>" | f <- modifiedSourceFiles]], note="incremental");
         }
         if (package) {
             result += run("org.rascalmpl.shell.RascalPackage", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = ["-sourceLookup", "<rascalJar>", "-relocatedClasses", "<resolve(rProjectRoot, packageTarget)>"]);
@@ -295,6 +296,13 @@ int main(
         }
     }
     return result;
+}
+
+tuple[list[loc], lrel[loc, loc]] moduleSourcesAndTpls(PathConfig p) {
+    fcfg = fileConfig();
+    rascalFiles = sort({*find(s, "rsc") | s <- p.srcs, (startsWith(s.path, p.projectRoot.path) || startsWith(s.path, resolveLocation(p.projectRoot).path))});
+    sourceFiles = [<f, binFile(srcsModule(f, p, fcfg), p, fcfg)> | f <- rascalFiles, !isIgnored(f, p.ignores)];
+    return <rascalFiles, sourceFiles>;
 }
 
 str findUniqueName(str basename, loc dir, str extension = "rsc") {
