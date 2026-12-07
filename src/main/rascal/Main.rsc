@@ -269,30 +269,28 @@ int main(
         iprintln(p);
         loc projectRoot = repoFolder + n; // This is a git project root. It might differ from p.projectRoot, which points to a Rascal project root instead
         rProjectRoot = resolveLocation(projectRoot);
-        <rascalFiles, sourcesAndTpls> = moduleSourcesAndTpls(p, projectRoot, rProjectRoot);
-        if ([] == sourcesAndTpls<0>) {
+        <rascalFiles, tplsAndSources> = moduleSourcesAndTpls(p, projectRoot, rProjectRoot);
+        if ([] == tplsAndSources<1>) {
             println("No source files. Skipping compilation and packaging.");
             continue;
         }
 
         testModules = sort([mname | f <- rascalFiles, str mname := getModuleName(f, p), any(pref <- proj.testPrefixes, startsWith(mname, pref))]);
-        skippedTpls = {tpl | <src, tpl> <- sourcesAndTpls, hasCompilerIgnore(src)};
-        expectedTpls = [tpl | tpl <- sourcesAndTpls<1>, tpl notin skippedTpls];
 
-        result += runCompile(n, proj, p, rProjectRoot, sourcesAndTpls<0>, expectedTpls, memory, maxCores, rascalJar);
+        result += runCompile(n, proj, p, rProjectRoot, tplsAndSources<1>, tplsAndSources, memory, maxCores, rascalJar);
         if (incremental) {
             // Throw away every other TPL
-            incrementalIndices = [i | i <- index(sourcesAndTpls), i % 2 == 0];
+            incrementalIndices = [i | i <- index(tplsAndSources), i % 2 == 0];
             modifiedSourceFiles = for (i <- incrementalIndices) {
-                <source, tpl> = sourcesAndTpls[i];
+                <tpl, source> = tplsAndSources[i];
                 remove(tpl);
                 append source;
             }
             // Run again with only the modified source modules as arguments, and expect all TPLs to be present again.
-            result += runCompile(n, proj, p, rProjectRoot, modifiedSourceFiles, expectedTpls, memory, maxCores, rascalJar, note="incremental");
+            result += runCompile(n, proj, p, rProjectRoot, modifiedSourceFiles, tplsAndSources, memory, maxCores, rascalJar, note="incremental");
         }
         if (package) {
-            result += run("org.rascalmpl.shell.RascalPackage", n, rProjectRoot, p, sourcesAndTpls<0>, memory, rascalJar, extraArgs = ["-sourceLookup", "<rascalJar>", "-relocatedClasses", "<resolve(rProjectRoot, packageTarget)>"]);
+            result += run("org.rascalmpl.shell.RascalPackage", n, rProjectRoot, p, tplsAndSources<1>, memory, rascalJar, extraArgs = ["-sourceLookup", "<rascalJar>", "-relocatedClasses", "<resolve(rProjectRoot, packageTarget)>"]);
         }
         if (runTest) {
             result += runTests(testModules, rascalJar, repoFolder, n, proj, p, pcfgs);
@@ -315,19 +313,24 @@ bool hasCompilerIgnore(loc src) {
     return "ignore" in tags || "ignoreCompiler" in tags;
 }
 
-int runCompile(str n, Project proj, PathConfig p, loc rProjectRoot, list[loc] sourceFiles, list[loc] expectedTplFiles, str memory, int maxCores, loc rascalJar, str note="") {
+int runCompile(str n, Project proj, PathConfig p, loc rProjectRoot, list[loc] sourceFiles, lrel[loc, loc] expectedTplFiles, str memory, int maxCores, loc rascalJar, str note="") {
     int checkTpls() {
-        missingTpls = [tpl | tpl <- expectedTplFiles, !exists(tpl)];
+        fcfg = fileConfig();
+        missingTpls = [<hasCompilerIgnore(src), tpl, binModule(tpl, p, fcfg)> | <tpl, src> <- expectedTplFiles, !exists(tpl)];
         if (!isEmpty(missingTpls)) {
-            println("*** Missing TPLs ❌");
-            fcfg = fileConfig();
-            missingModuleNames = [<tpl, binModule(tpl, p, fcfg)> | tpl <- missingTpls];
-            l = max({size(name) | name <- missingModuleNames<1>});
-            for (tpl <- missingTpls) {
-                println("  - <left(binModule(tpl, p, fcfg), l)> at <tpl>");
+            println("*** Missing TPLs");
+            l = max({size(name) | name <- missingTpls<2>});
+            expected = missingTpls[true];
+            unexpected = missingTpls[false];
+            for (<tpl, name> <- unexpected) {
+                println("  - ❌ <left(name, l)> at <tpl>");
             }
+            for (<tpl, name> <- expected) {
+                println("  - <left(name, l)> at <tpl> (ignored by compiler)");
+            }
+            return size(unexpected);
         }
-        return size(missingTpls);
+        return 0;
     }
     return run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, sourceFiles, maxCores), "-modules", *[ "<f>" | f <- sourceFiles]], note=note, successCheck=checkTpls);
 }
@@ -336,8 +339,8 @@ tuple[list[loc], lrel[loc, loc]] moduleSourcesAndTpls(PathConfig p, loc gitProje
     fcfg = fileConfig();
     rascalFiles = sort({*find(s, "rsc") | s <- p.srcs, (startsWith(s.path, gitProjectRoot.path) || startsWith(s.path, rGitProjectRoot.path))});
     // replace '-' with '_': workaround for https://github.com/usethesource/rascal/issues/3036
-    sourceFiles = [<f, binFile(replaceAll(srcsModule(f, p, fcfg), "-", "_"), p, fcfg)> | f <- rascalFiles, !isIgnored(f, p.ignores)];
-    return <rascalFiles, sourceFiles>;
+    tplFiles = [<binFile(replaceAll(srcsModule(f, p, fcfg), "-", "_"), p, fcfg), f> | f <- rascalFiles, !isIgnored(f, p.ignores)];
+    return <rascalFiles, tplFiles>;
 }
 
 str findUniqueName(str basename, loc dir, str extension = "rsc") {
