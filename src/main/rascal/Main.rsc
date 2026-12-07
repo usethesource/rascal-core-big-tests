@@ -12,6 +12,7 @@ import util::SystemAPI;
 import analysis::graphs::Graph;
 import util::ShellExec;
 import util::Benchmark;
+import lang::rascal::\syntax::Rascal;
 
 data Project
     = project(
@@ -275,8 +276,10 @@ int main(
         }
 
         testModules = sort([mname | f <- rascalFiles, str mname := getModuleName(f, p), any(pref <- proj.testPrefixes, startsWith(mname, pref))]);
+        skippedTpls = {tpl | <src, tpl> <- sourcesAndTpls, hasCompilerIgnore(src)};
+        expectedTpls = [tpl | tpl <- sourcesAndTpls<1>, tpl notin skippedTpls];
 
-        result += runCompile(n, proj, p, rProjectRoot, sourcesAndTpls<0>, sourcesAndTpls<1>, memory, maxCores, rascalJar);
+        result += runCompile(n, proj, p, rProjectRoot, sourcesAndTpls<0>, expectedTpls, memory, maxCores, rascalJar);
         if (incremental) {
             // Throw away every other TPL
             incrementalIndices = [i | i <- index(sourcesAndTpls), i % 2 == 0];
@@ -286,7 +289,7 @@ int main(
                 append source;
             }
             // Run again with only the modified source modules as arguments, and expect all TPLs to be present again.
-            result += runCompile(n, proj, p, rProjectRoot, modifiedSourceFiles, sourcesAndTpls<1>, memory, maxCores, rascalJar, note="incremental");
+            result += runCompile(n, proj, p, rProjectRoot, modifiedSourceFiles, expectedTpls, memory, maxCores, rascalJar, note="incremental");
         }
         if (package) {
             result += run("org.rascalmpl.shell.RascalPackage", n, rProjectRoot, p, sourcesAndTpls<0>, memory, rascalJar, extraArgs = ["-sourceLookup", "<rascalJar>", "-relocatedClasses", "<resolve(rProjectRoot, packageTarget)>"]);
@@ -304,6 +307,12 @@ int main(
         }
     }
     return result;
+}
+
+bool hasCompilerIgnore(loc src) {
+    m = parseModuleWithSpaces(src);
+    tags = {"<t.name>" | Tag t <- m.top.header.tags.tags};
+    return "ignore" in tags || "ignoreCompiler" in tags;
 }
 
 int runCompile(str n, Project proj, PathConfig p, loc rProjectRoot, list[loc] sourceFiles, list[loc] expectedTplFiles, str memory, int maxCores, loc rascalJar, str note="") {
