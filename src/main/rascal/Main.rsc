@@ -307,18 +307,20 @@ int main(
 }
 
 int runCompile(str n, Project proj, PathConfig p, loc rProjectRoot, list[loc] sourceFiles, list[loc] expectedTplFiles, str memory, int maxCores, loc rascalJar, str note="") {
-    res = run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, sourceFiles, maxCores), "-modules", *[ "<f>" | f <- sourceFiles]], note=note);
-    missingTpls = [tpl | tpl <- expectedTplFiles, !exists(tpl)];
-    if (!isEmpty(missingTpls)) {
-        println("*** Missing TPLs ❌");
-        fcfg = fileConfig();
-        missingModuleNames = [<tpl, binModule(tpl, p, fcfg)> | tpl <- missingTpls];
-        l = max({size(name) | name <- missingModuleNames<1>});
-        for (tpl <- missingTpls) {
-            println("  - <left(binModule(tpl, p, fcfg), l)> at <tpl>");
+    int checkTpls() {
+        missingTpls = [tpl | tpl <- expectedTplFiles, !exists(tpl)];
+        if (!isEmpty(missingTpls)) {
+            println("*** Missing TPLs ❌");
+            fcfg = fileConfig();
+            missingModuleNames = [<tpl, binModule(tpl, p, fcfg)> | tpl <- missingTpls];
+            l = max({size(name) | name <- missingModuleNames<1>});
+            for (tpl <- missingTpls) {
+                println("  - <left(binModule(tpl, p, fcfg), l)> at <tpl>");
+            }
         }
+        return size(missingTpls);
     }
-    return res + size(missingTpls);
+    return run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, sourceFiles, maxCores), "-modules", *[ "<f>" | f <- sourceFiles]], note=note, successCheck=checkTpls);
 }
 
 tuple[list[loc], lrel[loc, loc]] moduleSourcesAndTpls(PathConfig p, loc gitProjectRoot, loc rGitProjectRoot) {
@@ -390,6 +392,7 @@ int run(
     str memory,
     loc rascalJar,
     list[str] extraArgs = [],
+    int() successCheck = int() { return 0; },
     str note = ""
 ) {
     result = 0;
@@ -412,6 +415,7 @@ int run(
         result += code;
         stopTime = realTime();
         elapsedTime = (stopTime - startTime) / 1000;
+        code += successCheck();
         println("*** Finished: <jobName> on <projectName> < code == 0 ? "✅" : "❌ Failed with error <code>"> (<elapsedTime>s)");
         stats += <projectName, jobName, code, elapsedTime>;
     }
