@@ -24,7 +24,8 @@ data Project
         set[str] ignores = {}, // directories to ignore
         bool parallel = false,
         set[str] parallelPreCheck = {},
-        set[str] testPrefixes={}
+        set[str] testPrefixes={},
+        int incrementalFactor = 3
     );
 
 alias Projects = rel[str name, Project config];
@@ -40,7 +41,8 @@ Projects projects = {
         branch=trim(getSystemEnvironment()["RASCAL_ALL_BRANCH"] ? "main"),
         ignores={"lang/rascal/tutor/examples", "NestedOr.rsc"},
         parallel = true,
-        parallelPreCheck = {"src/org/rascalmpl/library/Prelude.rsc", "src/org/rascalmpl/compiler/lang/rascalcore/check/CheckerCommon.rsc"})>,
+        parallelPreCheck = {"src/org/rascalmpl/library/Prelude.rsc", "src/org/rascalmpl/compiler/lang/rascalcore/check/CheckerCommon.rsc"},
+        incrementalFactor = 25)>,
     <"typepal", project(|https://github.com/usethesource/typepal.git|, {"rascal-stdlib"},
         branch=trim(getSystemEnvironment()["TYPEPAL_BRANCH"] ? "main"),
         ignores={"examples"})>,
@@ -280,7 +282,7 @@ int main(
         result += runCompile(n, proj, p, rProjectRoot, tplsAndSources<1>, tplsAndSources, memory, maxCores, rascalJar);
         if (incremental) {
             // Throw away every other TPL
-            incrementalIndices = [i | i <- index(tplsAndSources), i % 2 == 0];
+            incrementalIndices = [i | i <- index(tplsAndSources), i % proj.incrementalFactor == 0];
             modifiedSourceFiles = for (i <- incrementalIndices) {
                 <tpl, source> = tplsAndSources[i];
                 remove(tpl);
