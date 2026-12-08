@@ -323,10 +323,10 @@ int runCompile(str n, Project proj, PathConfig p, loc rProjectRoot, list[loc] so
             expected = missingTpls[true];
             unexpected = missingTpls[false];
             for (<tpl, name> <- unexpected) {
-                println("  - ❌ <left(name, l)> at <tpl>");
+                println("  - ❗ <left(name, l)> at <tpl>");
             }
             for (<tpl, name> <- expected) {
-                println("  - <left(name, l)> at <tpl> (ignored by compiler)");
+                println("  - ❕ <left(name, l)> at <tpl> (ignored by compiler)");
             }
             return size(unexpected);
         }
