@@ -18,7 +18,7 @@ data Project
     = project(
         loc repo, // git clone url
         set[str] dependencies, // other project this depends on (at a rascal level)
-        str branch="main", // branch to checkout from the remote
+        str ref="main", // ref (branch/tag/commit) to checkout from the remote
         str subdir="", // if the rascal project is not at the root of the repo
         list[str] srcs = [], // override source calculation
         set[str] ignores = {}, // directories to ignore
@@ -32,25 +32,25 @@ alias Projects = rel[str name, Project config];
 
 Projects projects = {
     <"rascal-stdlib", project(|https://github.com/usethesource/rascal.git|, {},
-        branch=trim(getSystemEnvironment()["RASCAL_BRANCH"] ? "main"),
+        ref=trim(getSystemEnvironment()["RASCAL_BRANCH"] ? "main"),
         srcs = ["src/org/rascalmpl/library"],
         ignores={"experiments", "resource", "lang/rascal/tests", "lang/rascal/syntax/tests", "lang/rascal/grammar/tests"},
         parallel = true,
         parallelPreCheck = {"src/org/rascalmpl/library/Prelude.rsc"})>,
     <"rascal-all", project(|https://github.com/usethesource/rascal.git|, {"typepal-copy"}, // Dependency to ensure the right `typepal` sources are available
-        branch=trim(getSystemEnvironment()["RASCAL_ALL_BRANCH"] ? "main"),
+        ref=trim(getSystemEnvironment()["RASCAL_ALL_BRANCH"] ? "main"),
         ignores={"lang/rascal/tutor/examples", "NestedOr.rsc"},
         parallel = true,
         parallelPreCheck = {"src/org/rascalmpl/library/Prelude.rsc", "src/org/rascalmpl/compiler/lang/rascalcore/check/CheckerCommon.rsc"},
         incrementalFactor = 25)>,
     <"typepal", project(|https://github.com/usethesource/typepal.git|, {"rascal-stdlib"},
-        branch=trim(getSystemEnvironment()["TYPEPAL_BRANCH"] ? "main"),
+        ref=trim(getSystemEnvironment()["TYPEPAL_BRANCH"] ? "main"),
         ignores={"examples"})>,
     <"typepal-copy", project(|https://github.com/usethesource/typepal.git|, {},
-        branch=trim(getSystemEnvironment()["TYPEPAL_COPY_BRANCH"] ? "main"),
+        ref=trim(getSystemEnvironment()["TYPEPAL_COPY_BRANCH"] ? "main"),
         // This project is needed only to checkout `typepal` and copy the
         // sources to `rascal-all` (independent of the regular `typepal` repo,
-        // which may be on a different branch), so ignore all sources here:
+        // which may be on a different commit), so ignore all sources here:
         ignores = {"analysis/typepal", "examples"})>,
     <"salix-core", project(|https://github.com/usethesource/salix-core.git|, {"rascal-stdlib"})>,
     <"clair", project(|https://github.com/usethesource/clair.git|, {"rascal-stdlib"})>,
@@ -64,8 +64,8 @@ Projects projects = {
     <"php-analysis", project(|https://github.com/cwi-swat/php-analysis.git|, {"rascal-stdlib", "rascal-git"}, srcs=["src/main/rascal"])>,
     <"bird-core", project(|https://github.com/SWAT-engineering/bird.git|, {"rascal-stdlib", "typepal"}, subdir="bird-core")>,
     <"bird-ide", project(|https://github.com/SWAT-engineering/bird.git|, {"rascal-stdlib", "bird-core", "rascal-lsp", "typepal"}, subdir="bird-ide")>,
-    <"rascal-lsp-all", project(|https://github.com/usethesource/rascal-language-servers.git|, {"rascal-all"}, branch=trim(getSystemEnvironment()["RASCAL_LSP_ALL_BRANCH"] ? "main"), subdir="rascal-lsp", srcs=["src/main/rascal/library","src/main/rascal/lsp"])>,
-    <"rascal-lsp", project(|https://github.com/usethesource/rascal-language-servers.git|, {"rascal-stdlib", "typepal"}, branch=trim(getSystemEnvironment()["RASCAL_LSP_BRANCH"] ? "main"), srcs=["src/main/rascal/library", "src/main/rascal/lsp"], ignores = {"lang/rascal/lsp/refactor", "lang/rascal/tests/rename", "lang/rascal/lsp/IDECheckerWrapper.rsc"}, subdir="rascal-lsp", testPrefixes={"lang::rascal::tests::rename"})>
+    <"rascal-lsp-all", project(|https://github.com/usethesource/rascal-language-servers.git|, {"rascal-all"}, ref=trim(getSystemEnvironment()["RASCAL_LSP_ALL_BRANCH"] ? "main"), subdir="rascal-lsp", srcs=["src/main/rascal/library","src/main/rascal/lsp"])>,
+    <"rascal-lsp", project(|https://github.com/usethesource/rascal-language-servers.git|, {"rascal-stdlib", "typepal"}, ref=trim(getSystemEnvironment()["RASCAL_LSP_BRANCH"] ? "main"), srcs=["src/main/rascal/library", "src/main/rascal/lsp"], ignores = {"lang/rascal/lsp/refactor", "lang/rascal/tests/rename", "lang/rascal/lsp/IDECheckerWrapper.rsc"}, subdir="rascal-lsp", testPrefixes={"lang::rascal::tests::rename"})>
 };
 
 bool isWindows = /win/i := getSystemProperty("os.name");
@@ -154,12 +154,12 @@ int updateRepos(Projects projs, loc repoFolder, bool full) {
     for (<n, proj> <- projs) {
         targetFolder = repoFolder + n;
         if (exists(targetFolder)) {
-            println("**** Updating <n> (branch/tag: <proj.branch>)");
+            println("**** Updating <n> (ref: <proj.ref>)");
             checkOutput("fetch", execWithCode("git", args=["fetch"], workingDir=targetFolder));
-            checkOutput("reset", execWithCode("git", args=["reset", "--hard", "<proj.branch>"], workingDir=targetFolder));
+            checkOutput("reset", execWithCode("git", args=["reset", "--hard", "<proj.ref>"], workingDir=targetFolder));
         }
         else {
-            println("**** Cloning <n> (branch/tag: <proj.branch>)");
+            println("**** Cloning <n> (ref: <proj.ref>)");
             extraArgs = [];
             if (!full) {
                 // Shallow fetch
@@ -170,7 +170,7 @@ int updateRepos(Projects projs, loc repoFolder, bool full) {
             mkDirectory(targetFolder);
             checkOutput("init", execWithCode("git", args=["init"], workingDir=targetFolder));
             checkOutput("remote add", execWithCode("git", args=["remote", "add", "origin", proj.repo.uri], workingDir=targetFolder));
-            checkOutput("fetch", execWithCode("git", args=["fetch", *extraArgs, "origin", proj.branch], workingDir=targetFolder));
+            checkOutput("fetch", execWithCode("git", args=["fetch", *extraArgs, "origin", proj.ref], workingDir=targetFolder));
             checkOutput("checkout", execWithCode("git", args=["checkout", "FETCH_HEAD"], workingDir=targetFolder));
         }
     }
