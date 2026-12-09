@@ -162,13 +162,16 @@ int updateRepos(Projects projs, loc repoFolder, bool full) {
             println("**** Cloning <n> (branch/tag: <proj.branch>)");
             extraArgs = [];
             if (!full) {
-                if (startsWith(proj.branch, "refs/") || /^[0-9a-f]+$/ := proj.branch) {
-                    extraArgs += ["--revision", proj.branch, "--depth", "1"];
-                } else {
-                    extraArgs += ["--branch", proj.branch, "--depth", "1"];
-                }
+                // Shallow fetch
+                extraArgs = ["--depth=1"];
             }
-            checkOutput("clone", execWithCode("git", args=["clone", *extraArgs, proj.repo.uri, n], workingDir=repoFolder));
+
+            // Manually initialize repo in a way that's agnostic of the type of ref (branch/tag/commit)
+            mkDirectory(targetFolder);
+            checkOutput("init", execWithCode("git", args=["init"], workingDir=targetFolder));
+            checkOutput("remote add", execWithCode("git", args=["remote", "add", "origin", proj.repo.uri], workingDir=targetFolder));
+            checkOutput("fetch", execWithCode("git", args=["fetch", *extraArgs, "origin", proj.branch], workingDir=targetFolder));
+            checkOutput("checkout", execWithCode("git", args=["checkout", "FETCH_HEAD"], workingDir=targetFolder));
         }
     }
     return result;
