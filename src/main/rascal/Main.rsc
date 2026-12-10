@@ -155,8 +155,9 @@ int updateRepos(Projects projs, loc repoFolder, bool full) {
         targetFolder = repoFolder + n;
         if (exists(targetFolder)) {
             println("**** Updating <n> (ref: <proj.ref>)");
-            checkOutput("fetch", execWithCode("git", args=["fetch"], workingDir=targetFolder));
-            checkOutput("reset", execWithCode("git", args=["reset", "--hard", "<proj.ref>"], workingDir=targetFolder));
+            extraArgs = full ? [] : ["--depth=1"];
+            checkOutput("fetch", execWithCode("git", args=["fetch", *extraArgs, "origin", proj.ref], workingDir=targetFolder));
+            checkOutput("reset", execWithCode("git", args=["checkout", "FETCH_HEAD"], workingDir=targetFolder));
         }
         else {
             println("**** Cloning <n> (ref: <proj.ref>)");
