@@ -170,7 +170,6 @@ jobs:
             --memory 12G \
             --rascalJar "|file:///${{ runner.temp }}/rascal.jar|" \
             --repoFolder "|cwd:///repos|" \
-            --full false \
             --clean \
             --incremental "${{inputs.do_incremental_check}}" \
             --package "${{inputs.do_package}}" \

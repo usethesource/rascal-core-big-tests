@@ -142,7 +142,7 @@ PathConfig generatePathConfig(str name, Project proj, loc repoFolder, true, bool
     return result;
 }
 
-int updateRepos(Projects projs, loc repoFolder, bool full) {
+int updateRepos(Projects projs, loc repoFolder) {
     int result = 0;
     void checkOutput(str name, <str output, int exitCode>) {
         if (exitCode != 0) {
@@ -155,14 +155,12 @@ int updateRepos(Projects projs, loc repoFolder, bool full) {
         targetFolder = repoFolder + n;
         if (exists(targetFolder)) {
             println("**** Updating <n> (ref: <proj.ref>)");
-            extraArgs = full ? [] : ["--depth=1"];
-            checkOutput("fetch", execWithCode("git", args=["fetch", *extraArgs, "origin", proj.ref], workingDir=targetFolder));
+            checkOutput("fetch", execWithCode("git", args=["fetch", "--depth=1", "origin", proj.ref], workingDir=targetFolder));
             checkOutput("reset", execWithCode("git", args=["checkout", "FETCH_HEAD"], workingDir=targetFolder));
         }
         else {
             println("**** Cloning <n> (ref: <proj.ref>)");
-            extraArgs = full ? [] : ["--depth", "1"];
-            checkOutput("clone", execWithCode("git", args=["clone", "--revision", proj.ref, *extraArgs, proj.repo.uri, n], workingDir=repoFolder));
+            checkOutput("clone", execWithCode("git", args=["clone", "--revision", proj.ref, "--depth", "1", proj.repo.uri, n], workingDir=repoFolder));
         }
     }
     return result;
@@ -194,7 +192,6 @@ int main(
     bool update=false, // update all projects from remote
     bool package=libs,
     loc packageTarget = |relative:///target/rewrittenClasses|,
-    bool full=true, // do a full clone
     bool clean=true, // do a clean of the to build folders
     bool incremental=true,
     loc repoFolder = |tmp:///repo/|,
@@ -206,7 +203,7 @@ int main(
     repoFolder = resolveLocation(repoFolder); // get rid of any relative schemes
 
     loc getProjectLoc(str projectName) {
-        int res = updateRepos({p | p:<projectName, _> <- projects}, repoFolder, full);
+        int res = updateRepos({p | p:<projectName, _> <- projects}, repoFolder);
         if (res != 0) {
             return |unknown:///|;
         }
@@ -220,7 +217,7 @@ int main(
 
     if (update || any(<n, _> <- toBuild, !exists(repoFolder + n))) {
         println("*** Downloading repos ***");
-        result += updateRepos(toBuild, repoFolder, full);
+        result += updateRepos(toBuild, repoFolder);
         if (result > 0) {
             return result;
         }
