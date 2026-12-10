@@ -4,6 +4,7 @@ import String;
 import IO;
 import List;
 import Location;
+import Set;
 import util::Reflective;
 import util::SystemAPI;
 import util::FileSystem;
@@ -11,42 +12,45 @@ import util::SystemAPI;
 import analysis::graphs::Graph;
 import util::ShellExec;
 import util::Benchmark;
+import lang::rascal::\syntax::Rascal;
 
 data Project
     = project(
         loc repo, // git clone url
         set[str] dependencies, // other project this depends on (at a rascal level)
-        str branch="main", // branch to checkout from the remote
+        str ref="main", // ref (branch/tag/commit) to checkout from the remote
         str subdir="", // if the rascal project is not at the root of the repo
         list[str] srcs = [], // override source calculation
         set[str] ignores = {}, // directories to ignore
         bool parallel = false,
         set[str] parallelPreCheck = {},
-        set[str] testPrefixes={}
+        set[str] testPrefixes={},
+        int incrementalFactor = 3
     );
 
 alias Projects = rel[str name, Project config];
 
 Projects projects = {
     <"rascal-stdlib", project(|https://github.com/usethesource/rascal.git|, {},
-        branch=trim(getSystemEnvironment()["RASCAL_BRANCH"] ? "main"),
+        ref=trim(getSystemEnvironment()["RASCAL_BRANCH"] ? "main"),
         srcs = ["src/org/rascalmpl/library"],
         ignores={"experiments", "resource", "lang/rascal/tests", "lang/rascal/syntax/tests", "lang/rascal/grammar/tests"},
         parallel = true,
         parallelPreCheck = {"src/org/rascalmpl/library/Prelude.rsc"})>,
     <"rascal-all", project(|https://github.com/usethesource/rascal.git|, {"typepal-copy"}, // Dependency to ensure the right `typepal` sources are available
-        branch=trim(getSystemEnvironment()["RASCAL_ALL_BRANCH"] ? "main"),
+        ref=trim(getSystemEnvironment()["RASCAL_ALL_BRANCH"] ? "main"),
         ignores={"lang/rascal/tutor/examples", "NestedOr.rsc"},
         parallel = true,
-        parallelPreCheck = {"src/org/rascalmpl/library/Prelude.rsc", "src/org/rascalmpl/compiler/lang/rascalcore/check/CheckerCommon.rsc"})>,
+        parallelPreCheck = {"src/org/rascalmpl/library/Prelude.rsc", "src/org/rascalmpl/compiler/lang/rascalcore/check/CheckerCommon.rsc"},
+        incrementalFactor = 25)>,
     <"typepal", project(|https://github.com/usethesource/typepal.git|, {"rascal-stdlib"},
-        branch=trim(getSystemEnvironment()["TYPEPAL_BRANCH"] ? "main"),
+        ref=trim(getSystemEnvironment()["TYPEPAL_BRANCH"] ? "main"),
         ignores={"examples"})>,
     <"typepal-copy", project(|https://github.com/usethesource/typepal.git|, {},
-        branch=trim(getSystemEnvironment()["TYPEPAL_COPY_BRANCH"] ? "main"),
+        ref=trim(getSystemEnvironment()["TYPEPAL_COPY_BRANCH"] ? "main"),
         // This project is needed only to checkout `typepal` and copy the
         // sources to `rascal-all` (independent of the regular `typepal` repo,
-        // which may be on a different branch), so ignore all sources here:
+        // which may be on a different commit), so ignore all sources here:
         ignores = {"analysis/typepal", "examples"})>,
     <"salix-core", project(|https://github.com/usethesource/salix-core.git|, {"rascal-stdlib"})>,
     <"clair", project(|https://github.com/usethesource/clair.git|, {"rascal-stdlib"})>,
@@ -60,8 +64,8 @@ Projects projects = {
     <"php-analysis", project(|https://github.com/cwi-swat/php-analysis.git|, {"rascal-stdlib", "rascal-git"}, srcs=["src/main/rascal"])>,
     <"bird-core", project(|https://github.com/SWAT-engineering/bird.git|, {"rascal-stdlib", "typepal"}, subdir="bird-core")>,
     <"bird-ide", project(|https://github.com/SWAT-engineering/bird.git|, {"rascal-stdlib", "bird-core", "rascal-lsp", "typepal"}, subdir="bird-ide")>,
-    <"rascal-lsp-all", project(|https://github.com/usethesource/rascal-language-servers.git|, {"rascal-all"}, branch=trim(getSystemEnvironment()["RASCAL_LSP_ALL_BRANCH"] ? "main"), subdir="rascal-lsp", srcs=["src/main/rascal/library","src/main/rascal/lsp"])>,
-    <"rascal-lsp", project(|https://github.com/usethesource/rascal-language-servers.git|, {"rascal-stdlib", "typepal"}, branch=trim(getSystemEnvironment()["RASCAL_LSP_BRANCH"] ? "main"), srcs=["src/main/rascal/library", "src/main/rascal/lsp"], ignores = {"lang/rascal/lsp/refactor", "lang/rascal/tests/rename", "lang/rascal/lsp/IDECheckerWrapper.rsc"}, subdir="rascal-lsp", testPrefixes={"lang::rascal::tests::rename"})>
+    <"rascal-lsp-all", project(|https://github.com/usethesource/rascal-language-servers.git|, {"rascal-all"}, ref=trim(getSystemEnvironment()["RASCAL_LSP_ALL_BRANCH"] ? "main"), subdir="rascal-lsp", srcs=["src/main/rascal/library","src/main/rascal/lsp"])>,
+    <"rascal-lsp", project(|https://github.com/usethesource/rascal-language-servers.git|, {"rascal-stdlib", "typepal"}, ref=trim(getSystemEnvironment()["RASCAL_LSP_BRANCH"] ? "main"), srcs=["src/main/rascal/library", "src/main/rascal/lsp"], ignores = {"lang/rascal/lsp/refactor", "lang/rascal/tests/rename", "lang/rascal/lsp/IDECheckerWrapper.rsc"}, subdir="rascal-lsp", testPrefixes={"lang::rascal::tests::rename"})>
 };
 
 bool isWindows = /win/i := getSystemProperty("os.name");
@@ -138,7 +142,7 @@ PathConfig generatePathConfig(str name, Project proj, loc repoFolder, true, bool
     return result;
 }
 
-int updateRepos(Projects projs, loc repoFolder, bool full) {
+int updateRepos(Projects projs, loc repoFolder) {
     int result = 0;
     void checkOutput(str name, <str output, int exitCode>) {
         if (exitCode != 0) {
@@ -150,14 +154,13 @@ int updateRepos(Projects projs, loc repoFolder, bool full) {
     for (<n, proj> <- projs) {
         targetFolder = repoFolder + n;
         if (exists(targetFolder)) {
-            println("**** Updating <n> (branch/tag: <proj.branch>)");
-            checkOutput("fetch", execWithCode("git", args=["fetch"], workingDir=targetFolder));
-            checkOutput("reset", execWithCode("git", args=["reset", "--hard", "<proj.branch>"], workingDir=targetFolder));
+            println("**** Updating <n> (ref: <proj.ref>)");
+            checkOutput("fetch", execWithCode("git", args=["fetch", "--depth=1", "origin", proj.ref], workingDir=targetFolder));
+            checkOutput("reset", execWithCode("git", args=["checkout", "FETCH_HEAD"], workingDir=targetFolder));
         }
         else {
-            println("**** Cloning <n> (branch/tag: <proj.branch>)");
-            extraArgs = full ? [] : ["--single-branch", "--branch", proj.branch, "--depth", "1"];
-            checkOutput("clone", execWithCode("git", args=["clone", *extraArgs, proj.repo.uri, n], workingDir=repoFolder));
+            println("**** Cloning <n> (ref: <proj.ref>)");
+            checkOutput("clone", execWithCode("git", args=["clone", "--revision", proj.ref, "--depth", "1", proj.repo.uri, n], workingDir=repoFolder));
         }
     }
     return result;
@@ -189,10 +192,10 @@ int main(
     bool update=false, // update all projects from remote
     bool package=libs,
     loc packageTarget = |relative:///target/rewrittenClasses|,
-    bool full=true, // do a full clone
     bool clean=true, // do a clean of the to build folders
+    bool incremental=true,
     loc repoFolder = |tmp:///repo/|,
-    loc rascalJar=|home:///.m2/repository/org/rascalmpl/rascal/0.41.0-RC46/rascal-0.41.0-RC46.jar|,
+    loc rascalJar=|home:///.m2/repository/org/rascalmpl/rascal/0.43.3/rascal-0.43.3.jar|,
     bool runTest = true,
     set[str] tests = {/*all*/}
     ) {
@@ -200,7 +203,7 @@ int main(
     repoFolder = resolveLocation(repoFolder); // get rid of any relative schemes
 
     loc getProjectLoc(str projectName) {
-        int res = updateRepos({p | p:<projectName, _> <- projects}, repoFolder, full);
+        int res = updateRepos({p | p:<projectName, _> <- projects}, repoFolder);
         if (res != 0) {
             return |unknown:///|;
         }
@@ -214,7 +217,7 @@ int main(
 
     if (update || any(<n, _> <- toBuild, !exists(repoFolder + n))) {
         println("*** Downloading repos ***");
-        result += updateRepos(toBuild, repoFolder, full);
+        result += updateRepos(toBuild, repoFolder);
         if (result > 0) {
             return result;
         }
@@ -257,20 +260,30 @@ int main(
             }
         }
         iprintln(p);
-        loc projectRoot = repoFolder + n;
+        loc projectRoot = repoFolder + n; // This is a git project root. It might differ from p.projectRoot, which points to a Rascal project root instead
         rProjectRoot = resolveLocation(projectRoot);
-        rascalFiles = sort([*{*find(s, "rsc") | s <- p.srcs, (startsWith(s.path, projectRoot.path) || startsWith(s.path, rProjectRoot.path))}]);
-        sourceFiles = [f | f <- rascalFiles, !isIgnored(f, p.ignores)];
-        if ([] == sourceFiles) {
+        <rascalFiles, tplsAndSources> = moduleSourcesAndTpls(p, projectRoot, rProjectRoot);
+        if ([] == tplsAndSources<1>) {
             println("No source files. Skipping compilation and packaging.");
             continue;
         }
 
         testModules = sort([mname | f <- rascalFiles, str mname := getModuleName(f, p), any(pref <- proj.testPrefixes, startsWith(mname, pref))]);
 
-        result += run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, sourceFiles, maxCores), "-modules", *[ "<f>" | f <- sourceFiles]]);
+        result += runCompile(n, proj, p, rProjectRoot, tplsAndSources<1>, tplsAndSources, memory, maxCores, rascalJar);
+        if (incremental) {
+            // Throw away every nth TPL
+            incrementalIndices = [i | i <- index(tplsAndSources), i % proj.incrementalFactor == 0];
+            modifiedSourceFiles = for (i <- incrementalIndices) {
+                <tpl, source> = tplsAndSources[i];
+                remove(tpl);
+                append source;
+            }
+            // Run again with only the modified source modules as arguments, and expect all TPLs to be present again.
+            result += runCompile(n, proj, p, rProjectRoot, modifiedSourceFiles, tplsAndSources, memory, maxCores, rascalJar, note="incremental");
+        }
         if (package) {
-            result += run("org.rascalmpl.shell.RascalPackage", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = ["-sourceLookup", "<rascalJar>", "-relocatedClasses", "<resolve(rProjectRoot, packageTarget)>"]);
+            result += run("org.rascalmpl.shell.RascalPackage", n, rProjectRoot, p, tplsAndSources<1>, memory, rascalJar, extraArgs = ["-sourceLookup", "<rascalJar>", "-relocatedClasses", "<resolve(rProjectRoot, packageTarget)>"]);
         }
         if (runTest) {
             result += runTests(testModules, rascalJar, repoFolder, n, proj, p, pcfgs);
@@ -285,6 +298,42 @@ int main(
         }
     }
     return result;
+}
+
+bool hasCompilerIgnore(loc src) {
+    m = parseModuleWithSpaces(src);
+    tags = {"<t.name>" | Tag t <- m.top.header.tags.tags};
+    return "ignore" in tags || "ignoreCompiler" in tags;
+}
+
+int runCompile(str n, Project proj, PathConfig p, loc rProjectRoot, list[loc] sourceFiles, lrel[loc, loc] expectedTplFiles, str memory, int maxCores, loc rascalJar, str note="") {
+    int checkTpls() {
+        fcfg = fileConfig();
+        missingTpls = [<hasCompilerIgnore(src), tpl, binModule(tpl, p, fcfg)> | <tpl, src> <- expectedTplFiles, !exists(tpl)];
+        if (!isEmpty(missingTpls)) {
+            println("*** Missing TPLs");
+            l = max({size(name) | name <- missingTpls<2>});
+            expected = missingTpls[true];
+            unexpected = missingTpls[false];
+            for (<tpl, name> <- unexpected) {
+                println("  - ❗ <left(name, l)> at <tpl>");
+            }
+            for (<tpl, name> <- expected) {
+                println("  - ❕ <left(name, l)> at <tpl> (ignored by compiler)");
+            }
+            return size(unexpected);
+        }
+        return 0;
+    }
+    return run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, sourceFiles, maxCores), "-modules", *[ "<f>" | f <- sourceFiles]], note=note, successCheck=checkTpls);
+}
+
+tuple[list[loc], lrel[loc, loc]] moduleSourcesAndTpls(PathConfig p, loc gitProjectRoot, loc rGitProjectRoot) {
+    fcfg = fileConfig();
+    rascalFiles = sort({*find(s, "rsc") | s <- p.srcs, (startsWith(s.path, gitProjectRoot.path) || startsWith(s.path, rGitProjectRoot.path))});
+    // replace '-' with '_': workaround for https://github.com/usethesource/rascal/issues/3036
+    tplFiles = [<binFile(replaceAll(srcsModule(f, p, fcfg), "-", "_"), p, fcfg), f> | f <- rascalFiles, !isIgnored(f, p.ignores)];
+    return <rascalFiles, tplFiles>;
 }
 
 str findUniqueName(str basename, loc dir, str extension = "rsc") {
@@ -347,10 +396,13 @@ int run(
     list[loc] rascalFiles,
     str memory,
     loc rascalJar,
-    list[str] extraArgs = []
+    list[str] extraArgs = [],
+    int() successCheck = int() { return 0; },
+    str note = ""
 ) {
     result = 0;
-    println("*** Starting: <class> on <projectName> (<size(rascalFiles)>)");
+    jobName = class + (note == "" ? "" : " (<note>)");
+    println("*** Starting: <jobName> on <projectName> (<size(rascalFiles)>)");
     startTime = realTime();
     runner = createProcess("java", args=[
         "-Xmx<memory>",
@@ -368,8 +420,9 @@ int run(
         result += code;
         stopTime = realTime();
         elapsedTime = (stopTime - startTime) / 1000;
-        println("*** Finished: <class> on <projectName> < code == 0 ? "✅" : "❌ Failed with error <code>"> (<elapsedTime>s)");
-        stats += <projectName, class, code, elapsedTime>;
+        code += successCheck();
+        println("*** Finished: <jobName> on <projectName> < code == 0 ? "✅" : "❌ Failed with error <code>"> (<elapsedTime>s)");
+        stats += <projectName, jobName, code, elapsedTime>;
     }
     catch ex :{
         println("Running the runner for <projectName> crashed with <ex>");
