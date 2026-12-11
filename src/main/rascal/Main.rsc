@@ -311,7 +311,7 @@ int runCompile(str n, Project proj, PathConfig p, loc rProjectRoot, list[loc] so
         fcfg = fileConfig();
         missingTpls = [<hasCompilerIgnore(src), tpl, binModule(tpl, p, fcfg)> | <tpl, src> <- expectedTplFiles, !exists(tpl)];
         if (!isEmpty(missingTpls)) {
-            println("*** Missing TPLs");
+            println("*** The checker did produce all the TPLs we expected it would produce");
             l = max({size(name) | name <- missingTpls<2>});
             expected = missingTpls[true];
             unexpected = missingTpls[false];
@@ -420,6 +420,7 @@ int run(
         result += code;
         stopTime = realTime();
         elapsedTime = (stopTime - startTime) / 1000;
+        println("The processes exited with <code> exit code");
         code += successCheck();
         println("*** Finished: <jobName> on <projectName> < code == 0 ? "✅" : "❌ Failed with error <code>"> (<elapsedTime>s)");
         stats += <projectName, jobName, code, elapsedTime>;
