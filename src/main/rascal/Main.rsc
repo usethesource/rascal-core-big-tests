@@ -310,21 +310,25 @@ int runCompile(str n, Project proj, PathConfig p, loc rProjectRoot, list[loc] so
     int checkTpls() {
         fcfg = fileConfig();
         missingTpls = [<hasCompilerIgnore(src), tpl, binModule(tpl, p, fcfg)> | <tpl, src> <- expectedTplFiles, !exists(tpl)];
-        if (!isEmpty(missingTpls)) {
-            println("*** The checker did produce all the TPLs we expected it would produce");
-            l = max({size(name) | name <- missingTpls<2>});
-            expected = missingTpls[true];
-            unexpected = missingTpls[false];
+        ignored = missingTpls[true];
+        unexpected = missingTpls[false];
+        if (!isEmpty(unexpected)) {
+            println("*** ❗ The checker did not produce all the TPLs it was expected to produce.");
+            l = max({size(name) | name <- unexpected<1>});
             for (<tpl, name> <- unexpected) {
-                println("  - ❗ <left(name, l)> at <tpl>");
+                println("  - <left(name, l)> at <tpl>");
             }
-            for (<tpl, name> <- expected) {
-                println("  - ❕ <left(name, l)> at <tpl> (ignored by compiler)");
-            }
-            return size(unexpected);
         }
-        return 0;
+        if (!isEmpty(ignored)) {
+            println("*** The checker did not produce TPLs for some modules, which is expected since they are ignored by the compiler.");
+            l = max({size(name) | name <- ignored<1>});
+            for (<tpl, name> <- ignored) {
+                println("  - <left(name, l)> at <tpl>");
+            }
+        }
+        return size(unexpected);
     }
+
     return run("org.rascalmpl.shell.RascalCompile", n, rProjectRoot, p, sourceFiles, memory, rascalJar, extraArgs = [*addParallelFlags(proj, sourceFiles, maxCores), "-modules", *[ "<f>" | f <- sourceFiles]], note=note, successCheck=checkTpls);
 }
 
