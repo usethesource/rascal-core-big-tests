@@ -331,8 +331,7 @@ int runCompile(str n, Project proj, PathConfig p, loc rProjectRoot, list[loc] so
 tuple[list[loc], lrel[loc, loc]] moduleSourcesAndTpls(PathConfig p, loc gitProjectRoot, loc rGitProjectRoot) {
     fcfg = fileConfig();
     rascalFiles = sort({*find(s, "rsc") | s <- p.srcs, (startsWith(s.path, gitProjectRoot.path) || startsWith(s.path, rGitProjectRoot.path))});
-    // replace '-' with '_': workaround for https://github.com/usethesource/rascal/issues/3036
-    tplFiles = [<binFile(replaceAll(srcsModule(f, p, fcfg), "-", "_"), p, fcfg), f> | f <- rascalFiles, !isIgnored(f, p.ignores)];
+    tplFiles = [<binFile(srcsModule(f, p, fcfg), p, fcfg), f> | f <- rascalFiles, !isIgnored(f, p.ignores)];
     return <rascalFiles, tplFiles>;
 }
 
