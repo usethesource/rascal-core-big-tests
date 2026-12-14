@@ -313,17 +313,16 @@ int runCompile(str n, Project proj, PathConfig p, loc rProjectRoot, list[loc] so
         ignored = missingTpls[true];
         unexpected = missingTpls[false];
         if (!isEmpty(unexpected)) {
-            println("*** ❗ The checker did not produce all the TPLs it was expected to produce.");
+            println("*** [ERROR] The checker did not produce all the expected TPLs. The following modules have no TPL at the expected path.");
             l = max({size(name) | name <- unexpected<1>});
             for (<tpl, name> <- unexpected) {
                 println("  - <left(name, l)> at <tpl>");
             }
         }
         if (!isEmpty(ignored)) {
-            println("*** The checker did not produce TPLs for some modules, which is expected since they are ignored by the compiler.");
-            l = max({size(name) | name <- ignored<1>});
-            for (<tpl, name> <- ignored) {
-                println("  - <left(name, l)> at <tpl>");
+            println("*** Note: the following modules have no TPLs. This is expected, since the module header is annotated with @ignore/@ignoreCompiler.");
+            for (name <- ignored<1>) {
+                println("  - <name>");
             }
         }
         return size(unexpected);
