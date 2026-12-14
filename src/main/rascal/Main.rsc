@@ -320,7 +320,7 @@ int runCompile(str n, Project proj, PathConfig p, loc rProjectRoot, list[loc] so
             }
         }
         if (!isEmpty(ignored)) {
-            println("*** Note: the following modules have no TPLs. This is expected, since the module header is annotated with @ignore/@ignoreCompiler.");
+            println("*** [INFO] The following modules have no TPLs. This is expected, since the module header is annotated with @ignore/@ignoreCompiler.");
             for (name <- ignored<1>) {
                 println("  - <name>");
             }
