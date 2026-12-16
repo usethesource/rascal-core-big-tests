@@ -3,6 +3,7 @@ module TestWrapper
 import IO;
 import List;
 import String;
+import ValueIO;
 import util::Eval;
 
 int main(
@@ -11,7 +12,7 @@ int main(
     ) {
     int result = 0;
     mnames = split(",", testModules);
-    pcfg = fromBase64(encodedPathConfig);
+    pcfg = readTextValueString(#PathConfig, fromBase64(encodedPathConfig));
     eval = createRascalRuntime(pcfg=pcfg);
     for (str mname <- mnames) {
         failed = [r.message | r:testResult(_, false, _) <- eval.runTests(mname)];
