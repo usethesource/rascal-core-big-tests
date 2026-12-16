@@ -86,3 +86,49 @@ jobs:
           version=$(mvn -ntp dependency:list | grep typepal | sed 's/.*org.rascalmpl:typepal:jar:\(.*\):.*/\1/')
           echo "TYPEPAL_COPY_BRANCH=v$version" >> "$GITHUB_ENV"
         working-directory: deps/rascal
+
+      - name: Compile rascal java
+        run: mvn -B clean install -Drascal.tutor.skip -DskipTests -Drascal.compile.skip -Drascal.package.skip
+        working-directory: deps/rascal
+
+      - name: Prepare rascal runtime dependency
+        id: rascal-runtime
+        run: echo "rascal_runtime_version=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)" >> "$GITHUB_OUTPUT"
+        working-directory: deps/rascal
+
+      - name: copy rascal jar to predictable location and cleanup
+        run: |
+          rm deps/rascal/target/*-sources.jar
+          find deps/rascal/target -maxdepth 1 -name 'rascal-*.jar' -exec mv '{}' ${{ runner.temp }}/rascal.jar \;
+          rm -rf deps
+
+      - name: Checkout integration-script
+        uses: actions/checkout@v4
+
+      - name: Generate Rascal sources
+        env:
+          JAVA_TOOL_OPTIONS: "-Djava.io.tmpdir=${{ runner.temp }}"
+        run: |
+          mkdir -p ${{ runner.temp }}/compiled-rascal
+          java -Xmx500m -jar ${{ runner.temp }}/rascal.jar RascalGenerateSources \
+            --generatedDir "|file:///${{ runner.temp }}/compiled-rascal|"
+
+      - name: Copy compiled-rascal POM
+        run: cp compiled-pom.xml ${{ runner.temp }}/compiled-rascal/pom.xml
+
+      - name: Update rascal runtime dependency
+        working-directory: ${{ runner.temp }}/compiled-rascal
+        run: |
+          mvn -B versions:use-dep-version \
+            -Dincludes=org.rascalmpl:typepal \
+            -DdepVersion=${{ steps.rascal-runtime.outputs.rascal_runtime_version }} \
+            -DforceVersion=true \
+            -DprocessProperties
+
+      - name: Compile generated sources
+        working-directory: ${{ runner.temp }}/compiled-rascal
+        run: mvn compile
+
+      - name: Test compiled Rascal
+        working-directory: ${{ runner.temp }}/compiled-rascal
+        run: mvn test
