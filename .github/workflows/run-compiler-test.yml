@@ -96,22 +96,17 @@ jobs:
         run: echo "rascal_runtime_version=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)" >> "$GITHUB_OUTPUT"
         working-directory: deps/rascal
 
-      - name: copy rascal jar to predictable location and cleanup
-        run: |
-          rm deps/rascal/target/*-sources.jar
-          find deps/rascal/target -maxdepth 1 -name 'rascal-*.jar' -exec mv '{}' ${{ runner.temp }}/rascal.jar \;
-          rm -rf deps
-
-      - name: Checkout integration-script
-        uses: actions/checkout@v4
-
       - name: Generate Rascal sources
         env:
           JAVA_TOOL_OPTIONS: "-Djava.io.tmpdir=${{ runner.temp }}"
+        working-directory: deps/rascal
         run: |
           mkdir -p ${{ runner.temp }}/compiled-rascal
-          java -Xmx500m -jar ${{ runner.temp }}/rascal.jar RascalGenerateSources \
+          java -Xmx500m -jar target/rascal-${{ steps.rascal-runtime.outputs.rascal_runtime_version }}.jar RascalGenerateSources \
             --generatedDir "|file:///${{ runner.temp }}/compiled-rascal|"
+
+      - name: Checkout integration-script
+        uses: actions/checkout@v4
 
       - name: Copy compiled-rascal POM
         run: cp compiled-pom.xml ${{ runner.temp }}/compiled-rascal/pom.xml
