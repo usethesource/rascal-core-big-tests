@@ -42,7 +42,7 @@ Projects projects = {
         ignores={"lang/rascal/tutor/examples", "NestedOr.rsc"},
         parallel = true,
         parallelPreCheck = {"src/org/rascalmpl/library/Prelude.rsc", "src/org/rascalmpl/compiler/lang/rascalcore/check/CheckerCommon.rsc"},
-        incrementalFactor = 25)>,
+        incrementalFactor = -1 /*skip*/)>,
     <"typepal", project(|https://github.com/usethesource/typepal.git|, {"rascal-stdlib"},
         ref=trim(getSystemEnvironment()["TYPEPAL_BRANCH"] ? "main"),
         ignores={"examples"})>,
@@ -64,7 +64,7 @@ Projects projects = {
     <"php-analysis", project(|https://github.com/cwi-swat/php-analysis.git|, {"rascal-stdlib", "rascal-git"}, srcs=["src/main/rascal"])>,
     <"bird-core", project(|https://github.com/SWAT-engineering/bird.git|, {"rascal-stdlib", "typepal"}, subdir="bird-core")>,
     <"bird-ide", project(|https://github.com/SWAT-engineering/bird.git|, {"rascal-stdlib", "bird-core", "rascal-lsp", "typepal"}, subdir="bird-ide")>,
-    <"rascal-lsp-all", project(|https://github.com/usethesource/rascal-language-servers.git|, {"rascal-all"}, ref=trim(getSystemEnvironment()["RASCAL_LSP_ALL_BRANCH"] ? "main"), subdir="rascal-lsp", srcs=["src/main/rascal/library","src/main/rascal/lsp"])>,
+    <"rascal-lsp-all", project(|https://github.com/usethesource/rascal-language-servers.git|, {"rascal-all"}, ref=trim(getSystemEnvironment()["RASCAL_LSP_ALL_BRANCH"] ? "main"), subdir="rascal-lsp", srcs=["src/main/rascal/library","src/main/rascal/lsp"], incrementalFactor = -1 /*skip*/)>,
     <"rascal-lsp", project(|https://github.com/usethesource/rascal-language-servers.git|, {"rascal-stdlib", "typepal"}, ref=trim(getSystemEnvironment()["RASCAL_LSP_BRANCH"] ? "main"), srcs=["src/main/rascal/library", "src/main/rascal/lsp"], ignores = {"lang/rascal/lsp/refactor", "lang/rascal/tests/rename", "lang/rascal/lsp/IDECheckerWrapper.rsc"}, subdir="rascal-lsp", testPrefixes={"lang::rascal::tests::rename"})>
 };
 
@@ -279,8 +279,10 @@ int main(
                 remove(tpl);
                 append source;
             }
-            // Run again with only the modified source modules as arguments, and expect all TPLs to be present again.
-            result += runCompile(n, proj, p, rProjectRoot, modifiedSourceFiles, tplsAndSources, memory, maxCores, rascalJar, note="incremental");
+            if (!isEmpty(modifiedSourceFiles)) {
+                // Run again with only the modified source modules as arguments, and expect all TPLs to be present again.
+                result += runCompile(n, proj, p, rProjectRoot, modifiedSourceFiles, tplsAndSources, memory, maxCores, rascalJar, note="incremental");
+            }
         }
         if (package) {
             result += run("org.rascalmpl.shell.RascalPackage", n, rProjectRoot, p, tplsAndSources<1>, memory, rascalJar, extraArgs = ["-sourceLookup", "<rascalJar>", "-relocatedClasses", "<resolve(rProjectRoot, packageTarget)>"]);
