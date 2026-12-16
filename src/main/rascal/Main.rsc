@@ -309,7 +309,7 @@ bool hasCompilerIgnore(loc src) {
 int runCompile(str n, Project proj, PathConfig p, loc rProjectRoot, list[loc] sourceFiles, lrel[loc, loc] expectedTplFiles, str memory, int maxCores, loc rascalJar, str note="") {
     int checkTpls() {
         fcfg = fileConfig();
-        missingTpls = [<hasCompilerIgnore(src), tpl, binModule(tpl, p, fcfg)> | <tpl, src> <- expectedTplFiles, !exists(tpl)];
+        lrel[bool, loc, str] missingTpls = [<hasCompilerIgnore(src), tpl, binModule(tpl, p, fcfg)> | <tpl, src> <- expectedTplFiles, !exists(tpl)];
         ignored = missingTpls[true];
         unexpected = missingTpls[false];
         if (!isEmpty(unexpected)) {
