@@ -378,7 +378,7 @@ int runTests(list[str] testModules, loc rascalJar, loc repoFolder, str projectNa
 
         startTime = realTime();
         try {
-            pid = createProcess("java", args = ["-jar", buildFSPath(rascalJar), testWrapperName, "--testModules", intercalate(",", testModules)], workingDir = projectRoot(repoFolder, projectName, proj), envVars = envVars);
+            pid = createProcess("java", args = ["-jar", buildFSPath(rascalJar), testWrapperName, "--testModules", intercalate(",", testModules), "--encodedPathConfig", toBase64(pcfg)], workingDir = projectRoot(repoFolder, projectName, proj), envVars = envVars);
             code = awaitProcess(pid);
         } catch e: {
             throw e;

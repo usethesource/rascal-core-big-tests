@@ -3,15 +3,18 @@ module TestWrapper
 import IO;
 import List;
 import String;
-import util::Test;
+import util::Eval;
 
 int main(
-    str testModules = ""
+    str testModules = "",
+    str encodedPathConfig = ""
     ) {
     int result = 0;
     mnames = split(",", testModules);
+    pcfg = fromBase64(encodedPathConfig);
+    eval = createRascalRuntime(pcfg=pcfg);
     for (str mname <- mnames) {
-        failed = [r.message | r:testResult(_, false, _) <- runTests(mname)];
+        failed = [r.message | r:testResult(_, false, _) <- eval.runTests(mname)];
         result += size(failed);
 
         for (m <- failed) {
