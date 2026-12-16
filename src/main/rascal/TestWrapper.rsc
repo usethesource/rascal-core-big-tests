@@ -13,7 +13,7 @@ int main(
     int result = 0;
     mnames = split(",", testModules);
     pcfg = readTextValueString(#PathConfig, fromBase64(encodedPathConfig));
-    eval = createRascalRuntime(pcfg=pcfg);
+    RascalRuntime eval = createRascalRuntime(pcfg=pcfg);
     for (str mname <- mnames) {
         failed = [r.message | r:testResult(_, false, _) <- eval.runTests(mname)];
         result += size(failed);
