@@ -277,7 +277,7 @@ int main(
         testModules = sort([mname | f <- rascalFiles, str mname := getModuleName(f, p), any(pref <- proj.testPrefixes, startsWith(mname, pref))]);
 
         result += runCompile(n, proj, p, rProjectRoot, tplsAndSources<1>, tplsAndSources, memory, maxCores, rascalJar);
-        if (incremental) {
+        if (incremental && proj.incrementalFactor > 0) {
             // Throw away every nth TPL
             incrementalIndices = [i | i <- index(tplsAndSources), i % proj.incrementalFactor == 0];
             modifiedSourceFiles = for (i <- incrementalIndices) {
