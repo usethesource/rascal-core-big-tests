@@ -102,7 +102,7 @@ jobs:
         working-directory: deps/rascal
         run: |
           mkdir -p ${{ runner.temp }}/compiled-rascal
-          java -Xmx500m -jar target/rascal-${{ steps.rascal-runtime.outputs.rascal_runtime_version }}.jar RascalGenerateSources \
+          java -jar target/rascal-${{ steps.rascal-runtime.outputs.rascal_runtime_version }}.jar RascalGenerateSources \
             --generatedDir "|file:///${{ runner.temp }}/compiled-rascal|"
 
       - name: Checkout integration-script
