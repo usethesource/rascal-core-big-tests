@@ -99,6 +99,12 @@ tuple[list[loc], list[loc]] calcSourcePaths(str name, Project proj, loc repoFold
         tpSources = repoFolder + "rascal-all/src/org/rascalmpl/typepal";
         copy(getProjectLoc("typepal-copy") + "src/analysis/typepal", tpSources + "analysis/typepal", recursive=true);
         srcs = [src | src <- srcs, !(src.scheme == "mvn" && startsWith(src.authority, "org.rascalmpl--typepal"))] + resolveLocation(tpSources);
+    } else if (name == "rascal-lsp") {
+        // In order to run the tests, we need to be able to resolve imports from Rascal and typepal
+        srcs += [
+            repoFolder + "rascal-stdlib/src/org/rascalmpl/compiler",
+            repoFolder + "typepal/src"
+        ];
     }
     ignores = [ s + i |  s <- srcs, s.scheme != "jar+file",  i <- proj.ignores];
     return <srcs, ignores>;
