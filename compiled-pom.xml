@@ -42,6 +42,7 @@ xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/ma
                     <exclude></exclude> <!-- avoid that files starting with $ are excluded -->
                 </excludes>
                 <!-- <testFailureIgnore>true</testFailureIgnore> -->
+                <redirectTestOutputToFile>true</redirectTestOutputToFile>
             </configuration>
         </plugin>
     </plugins>
