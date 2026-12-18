@@ -19,7 +19,7 @@ jobs:
   test:
     runs-on: ubicloud-standard-4
     env:
-      COMPILED_RASCAL: /tmp/compiled-rascal
+      COMPILED_RASCAL: /tmp/compiled/rascal
     steps:
       - uses: actions/checkout@v7
         name: 'Checkout rascal (${{ inputs.rascal_branch_build }})'
@@ -110,8 +110,11 @@ jobs:
       - name: Checkout integration-script
         uses: actions/checkout@v4
 
-      - name: Copy compiled-rascal POM
-        run: cp compiled-pom.xml $COMPILED_RASCAL/pom.xml
+      - name: Copy compiled/rascal project files
+        run: |
+          cp compiled-pom.xml $COMPILED_RASCAL/pom.xml
+          mkdir -p $COMPILED_RASCAL/META-INF
+          cp compiled-manifest.mf $COMPILED_RASCAL/META-INF/RASCAL.MF
 
       - name: Update rascal runtime dependency
         working-directory: ${{ env.COMPILED_RASCAL }}
