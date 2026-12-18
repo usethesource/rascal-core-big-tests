@@ -18,6 +18,8 @@ env:
 jobs:
   test:
     runs-on: ubicloud-standard-4
+    env:
+      COMPILED_RASCAL: /tmp/compiled-rascal
     steps:
       - uses: actions/checkout@v7
         name: 'Checkout rascal (${{ inputs.rascal_branch_build }})'
@@ -101,18 +103,18 @@ jobs:
           JAVA_TOOL_OPTIONS: "-Djava.io.tmpdir=${{ runner.temp }}"
         working-directory: deps/rascal
         run: |
-          mkdir -p ${{ runner.temp }}/compiled-rascal
+          mkdir -p $COMPILED_RASCAL
           java -jar target/rascal-${{ steps.rascal-runtime.outputs.rascal_runtime_version }}.jar RascalGenerateSources \
-            --generatedDir "|file:///${{ runner.temp }}/compiled-rascal|"
+            --generatedDir "|file:///$COMPILED_RASCAL|"
 
       - name: Checkout integration-script
         uses: actions/checkout@v4
 
       - name: Copy compiled-rascal POM
-        run: cp compiled-pom.xml ${{ runner.temp }}/compiled-rascal/pom.xml
+        run: cp compiled-pom.xml $COMPILED_RASCAL/pom.xml
 
       - name: Update rascal runtime dependency
-        working-directory: ${{ runner.temp }}/compiled-rascal
+        working-directory: ${{ env.COMPILED_RASCAL }}
         run: |
           mvn -B versions:use-dep-version \
             -Dincludes=org.rascalmpl:rascal \
@@ -121,15 +123,15 @@ jobs:
             -DprocessProperties
 
       - name: Compile generated sources
-        working-directory: ${{ runner.temp }}/compiled-rascal
+        working-directory: ${{ env.COMPILED_RASCAL }}
         run: mvn compile
 
       - name: Test compiled Rascal
-        working-directory: ${{ runner.temp }}/compiled-rascal
+        working-directory: ${{ env.COMPILED_RASCAL }}
         run: mvn test
 
       - name: Upload test output
         uses: actions/upload-artifact@v7
         with:
           name: test-output
-          path: ${{ runner.temp }}/compiled-rascal/target/surefire-reports/*-output.txt
+          path: ${{ env.COMPILED_RASCAL }}/target/surefire-reports/*-output.txt
