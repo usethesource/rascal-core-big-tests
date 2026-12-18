@@ -107,6 +107,14 @@ jobs:
           java -jar target/rascal-${{ steps.rascal-runtime.outputs.rascal_runtime_version }}.jar RascalGenerateSources \
             --generatedDir "|file:///$COMPILED_RASCAL|"
 
+      - name: Copy test resources
+        working-directory: deps/rascal
+        env:
+          GENERATED_PARSERS: src/org/rascalmpl/library/lang/rascal/grammar/tests/generated_parsers
+        run: |
+          mkdir -p $COMPILED_RASCAL/$GENERATED_PARSERS
+          cp -r $GENERATED_PARSERS/* $COMPILED_RASCAL/$GENERATED_PARSERS/.
+
       - name: Checkout integration-script
         uses: actions/checkout@v4
 
@@ -128,14 +136,6 @@ jobs:
       - name: Compile generated sources
         working-directory: ${{ env.COMPILED_RASCAL }}
         run: mvn compile
-
-      - name: Copy test resources
-        working-directory: deps/rascal
-        env:
-          GENERATED_PARSERS: src/org/rascalmpl/library/lang/rascal/grammar/tests/generated_parsers
-        run: |
-          mkdir -p $COMPILED_RASCAL/$GENERATED_PARSERS
-          cp -r $GENERATED_PARSERS/* $COMPILED_RASCAL/$GENERATED_PARSERS/.
 
       - name: Test compiled Rascal
         working-directory: ${{ env.COMPILED_RASCAL }}
