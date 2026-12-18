@@ -53,7 +53,7 @@ env:
 
 jobs:
   test:
-    runs-on: ubicloud-standard-2
+    runs-on: ubicloud-standard-4
     strategy:
       matrix:
         target:
@@ -167,7 +167,7 @@ jobs:
           java -Xmx500m -jar ${{ runner.temp }}/rascal.jar Main \
             --libs "${{ inputs.dependencies_on_lib_path }}" \
             --maxCores 2 \
-            --memory 6G \
+            --memory 12G \
             --rascalJar "|file:///${{ runner.temp }}/rascal.jar|" \
             --repoFolder "|cwd:///repos|" \
             --clean \
