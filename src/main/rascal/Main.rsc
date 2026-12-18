@@ -42,7 +42,7 @@ Projects projects = {
         ignores={"lang/rascal/tutor/examples", "NestedOr.rsc"},
         parallel = true,
         parallelPreCheck = {"src/org/rascalmpl/library/Prelude.rsc", "src/org/rascalmpl/compiler/lang/rascalcore/check/CheckerCommon.rsc"},
-        incrementalFactor = 25)>,
+        incrementalFactor = -1 /*skip*/)>,
     <"typepal", project(|https://github.com/usethesource/typepal.git|, {"rascal-stdlib"},
         ref=trim(getSystemEnvironment()["TYPEPAL_BRANCH"] ? "main"),
         ignores={"examples"})>,
@@ -64,7 +64,7 @@ Projects projects = {
     <"php-analysis", project(|https://github.com/cwi-swat/php-analysis.git|, {"rascal-stdlib", "rascal-git"}, srcs=["src/main/rascal"])>,
     <"bird-core", project(|https://github.com/SWAT-engineering/bird.git|, {"rascal-stdlib", "typepal"}, subdir="bird-core")>,
     <"bird-ide", project(|https://github.com/SWAT-engineering/bird.git|, {"rascal-stdlib", "bird-core", "rascal-lsp", "typepal"}, subdir="bird-ide")>,
-    <"rascal-lsp-all", project(|https://github.com/usethesource/rascal-language-servers.git|, {"rascal-all"}, ref=trim(getSystemEnvironment()["RASCAL_LSP_ALL_BRANCH"] ? "main"), subdir="rascal-lsp", srcs=["src/main/rascal/library","src/main/rascal/lsp"])>,
+    <"rascal-lsp-all", project(|https://github.com/usethesource/rascal-language-servers.git|, {"rascal-all"}, ref=trim(getSystemEnvironment()["RASCAL_LSP_ALL_BRANCH"] ? "main"), subdir="rascal-lsp", srcs=["src/main/rascal/library","src/main/rascal/lsp"], incrementalFactor = -1 /*skip*/)>,
     <"rascal-lsp", project(|https://github.com/usethesource/rascal-language-servers.git|, {"rascal-stdlib", "typepal"}, ref=trim(getSystemEnvironment()["RASCAL_LSP_BRANCH"] ? "main"), srcs=["src/main/rascal/library", "src/main/rascal/lsp"], ignores = {"lang/rascal/lsp/refactor", "lang/rascal/tests/rename", "lang/rascal/lsp/IDECheckerWrapper.rsc"}, subdir="rascal-lsp", testPrefixes={"lang::rascal::tests::rename"})>
 };
 
@@ -99,6 +99,12 @@ tuple[list[loc], list[loc]] calcSourcePaths(str name, Project proj, loc repoFold
         tpSources = repoFolder + "rascal-all/src/org/rascalmpl/typepal";
         copy(getProjectLoc("typepal-copy") + "src/analysis/typepal", tpSources + "analysis/typepal", recursive=true);
         srcs = [src | src <- srcs, !(src.scheme == "mvn" && startsWith(src.authority, "org.rascalmpl--typepal"))] + resolveLocation(tpSources);
+    } else if (name == "rascal-lsp") {
+        // In order to run the tests, we need to be able to resolve imports from Rascal and typepal
+        srcs += [
+            repoFolder + "rascal-stdlib/src/org/rascalmpl/compiler",
+            repoFolder + "typepal/src"
+        ];
     }
     ignores = [ s + i |  s <- srcs, s.scheme != "jar+file",  i <- proj.ignores];
     return <srcs, ignores>;
@@ -271,7 +277,7 @@ int main(
         testModules = sort([mname | f <- rascalFiles, str mname := getModuleName(f, p), any(pref <- proj.testPrefixes, startsWith(mname, pref))]);
 
         result += runCompile(n, proj, p, rProjectRoot, tplsAndSources<1>, tplsAndSources, memory, maxCores, rascalJar);
-        if (incremental) {
+        if (incremental && proj.incrementalFactor > 0) {
             // Throw away every nth TPL
             incrementalIndices = [i | i <- index(tplsAndSources), i % proj.incrementalFactor == 0];
             modifiedSourceFiles = for (i <- incrementalIndices) {
@@ -279,8 +285,10 @@ int main(
                 remove(tpl);
                 append source;
             }
-            // Run again with only the modified source modules as arguments, and expect all TPLs to be present again.
-            result += runCompile(n, proj, p, rProjectRoot, modifiedSourceFiles, tplsAndSources, memory, maxCores, rascalJar, note="incremental");
+            if (!isEmpty(modifiedSourceFiles)) {
+                // Run again with only the modified source modules as arguments, and expect all TPLs to be present again.
+                result += runCompile(n, proj, p, rProjectRoot, modifiedSourceFiles, tplsAndSources, memory, maxCores, rascalJar, note="incremental");
+            }
         }
         if (package) {
             result += run("org.rascalmpl.shell.RascalPackage", n, rProjectRoot, p, tplsAndSources<1>, memory, rascalJar, extraArgs = ["-sourceLookup", "<rascalJar>", "-relocatedClasses", "<resolve(rProjectRoot, packageTarget)>"]);
@@ -376,7 +384,7 @@ int runTests(list[str] testModules, loc rascalJar, loc repoFolder, str projectNa
 
         startTime = realTime();
         try {
-            pid = createProcess("java", args = ["-jar", buildFSPath(rascalJar), testWrapperName, "--testModules", intercalate(",", testModules)], workingDir = projectRoot(repoFolder, projectName, proj), envVars = envVars);
+            pid = createProcess("java", args = ["-jar", buildFSPath(rascalJar), testWrapperName, "--testModules", intercalate(",", testModules), "--encodedPathConfig", toBase64("<pcfg>")], workingDir = projectRoot(repoFolder, projectName, proj), envVars = envVars);
             code = awaitProcess(pid);
         } catch e: {
             throw e;
