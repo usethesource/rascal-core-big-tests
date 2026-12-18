@@ -1,0 +1,88 @@
+name: Compiler Test
+run-name: Testing rascal:`${{ inputs.rascal_branch_build }} with typepal${{ case(inputs.typepal_branch_build != '', format(':`{0}`', inputs.typepal_branch_build), ' version from `rascal/pom.xml`') }}
+on:
+  workflow_dispatch:
+    inputs:
+      rascal_branch_build:
+        description: 'rascal branch/tag/commit to build jar'
+        required: true
+        default: 'main'
+
+      typepal_branch_build:
+        description: 'typepal branch/tag/commit to build jar. Default: version in rascal/pom.xml.'
+        required: false
+
+env:
+  MAVEN_OPTS: "-Xmx4G -Dorg.slf4j.simpleLogger.log.org.apache.maven.cli.transfer.Slf4jMavenTransferListener=warn -Dorg.slf4j.simpleLogger.showDateTime=true -Djava.awt.headless=true"
+
+jobs:
+  test:
+    runs-on: ubicloud-standard-4
+    steps:
+      - uses: actions/checkout@v7
+        name: 'Checkout rascal (${{ inputs.rascal_branch_build }})'
+        with:
+          repository: 'usethesource/rascal'
+          ref: ${{ inputs.rascal_branch_build }}
+          path: 'deps/rascal'
+          submodules: true
+
+      - uses: actions/checkout@v7
+        if: ${{ inputs.typepal_branch_build != '' }}
+        name: 'Checkout typepal (${{ inputs.typepal_branch_build }})'
+        with:
+          repository: 'usethesource/typepal'
+          ref: ${{ inputs.typepal_branch_build }}
+          path: 'deps/typepal'
+
+      - uses: actions/setup-java@v6
+        with:
+          java-version: 11
+          distribution: 'temurin'
+          cache: 'maven'
+          cache-dependency-path: 'deps/rascal/pom.xml'
+
+      # If a Typepal branch/tag to build `rascal.jar` **isn't** provided, then
+      # the following three steps are skipped, and a Typepal dependency version
+      # is installed and used based on Rascal's `pom.xml`. If it **is**
+      # provided, then that branch/tag is installed. To ensure it is also used,
+      # Rascal's `pom.xml` needs to be updated to refer to the installed Typepal
+      # dependency version (otherwise, silently, the dependency version in
+      # Rascal's `pom.xml` is still used).
+
+      - name: Prepare custom typepal dependency
+        id: typepal-override
+        if: ${{ inputs.typepal_branch_build != '' }}
+        run: |
+          mvn -B install -Drascal.tutor.skip -DskipTests -Drascal.compile.skip -Drascal.package.skip
+          # read the typepal version so we can update the pom.xml
+          echo "typepal_dep_version=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)" >> "$GITHUB_OUTPUT"
+          # and setup the branch name for the integration test
+          echo "TYPEPAL_COPY_BRANCH=${{ inputs.typepal_branch_build }}" >> "$GITHUB_ENV"
+        working-directory: deps/typepal
+
+      - name: Overwrite typepal dependency in rascal/pom.xml
+        # In most cases, this step isn't needed as pom.xml normally points to
+        # the intended dependency version of Typepal already. A case when it
+        # could be useful is to test the effect of new changes in a non-`main`
+        # branch of Typepal on Rascal before merging it into `main`.
+        if: ${{ inputs.typepal_branch_build != '' }}
+        run: |
+          mvn -B versions:use-dep-version \
+            -Dincludes=org.rascalmpl:typepal \
+            -DdepVersion=${{ steps.typepal-override.outputs.typepal_dep_version }} \
+            -DforceVersion=true \
+            -DprocessProperties
+        working-directory: deps/rascal
+
+      # in most cases, if typepal isn't changed, we read it from the pom.xml, to know which version to user
+      - name: Infer typepal branch to be used in the ...-all tests
+        if: ${{ inputs.typepal_branch_build == ''}}
+        # If a Typepal branch/tag to build `rascal.jar` **isn't** provided, then
+        # a Typepal dependency version has been installed and used based on
+        # Rascal's `pom.xml`. To typecheck the same version in the ...-all
+        # tests, that version needs to be read in Rascal's `pom.xml`.
+        run: |
+          version=$(mvn -ntp dependency:list | grep typepal | sed 's/.*org.rascalmpl:typepal:jar:\(.*\):.*/\1/')
+          echo "TYPEPAL_COPY_BRANCH=v$version" >> "$GITHUB_ENV"
+        working-directory: deps/rascal
