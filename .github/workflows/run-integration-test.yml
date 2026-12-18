@@ -166,7 +166,7 @@ jobs:
         run: |
           java -Xmx500m -jar ${{ runner.temp }}/rascal.jar Main \
             --libs "${{ inputs.dependencies_on_lib_path }}" \
-            --maxCores 2 \
+            --maxCores 3 \
             --memory 12G \
             --rascalJar "|file:///${{ runner.temp }}/rascal.jar|" \
             --repoFolder "|cwd:///repos|" \
