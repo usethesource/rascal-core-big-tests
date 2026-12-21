@@ -89,11 +89,13 @@ jobs:
           echo "TYPEPAL_COPY_BRANCH=v$version" >> "$GITHUB_ENV"
         working-directory: deps/rascal
 
+      - name: Checkout integration-script
+        uses: actions/checkout@v7
+
       - name: Compile & test Rascal
         env:
             JAVA_TOOL_OPTIONS: "-Djava.io.tmpdir=${{ runner.temp }}"
-        run: ./run-compile-and-test.sh $COMPILED_RASCAL
-        working-directory: deps/rascal
+        run: ./run-compile-and-test.sh deps/rascal $COMPILED_RASCAL
 
       - name: Upload test output
         uses: actions/upload-artifact@v7
