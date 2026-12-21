@@ -89,57 +89,11 @@ jobs:
           echo "TYPEPAL_COPY_BRANCH=v$version" >> "$GITHUB_ENV"
         working-directory: deps/rascal
 
-      - name: Compile rascal java
-        run: mvn -B clean install -Drascal.tutor.skip -DskipTests -Drascal.compile.skip -Drascal.package.skip
-        working-directory: deps/rascal
-
-      - name: Prepare rascal runtime dependency
-        id: rascal-runtime
-        run: echo "rascal_runtime_version=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)" >> "$GITHUB_OUTPUT"
-        working-directory: deps/rascal
-
-      - name: Generate Rascal sources
+      - name: Compile & test Rascal
         env:
-          JAVA_TOOL_OPTIONS: "-Djava.io.tmpdir=${{ runner.temp }}"
+            JAVA_TOOL_OPTIONS: "-Djava.io.tmpdir=${{ runner.temp }}"
+        run: ./run-compile-and-test.sh $COMPILED_RASCAL
         working-directory: deps/rascal
-        run: |
-          mkdir -p $COMPILED_RASCAL
-          java -jar target/rascal-${{ steps.rascal-runtime.outputs.rascal_runtime_version }}.jar RascalGenerateSources \
-            --generatedDir "|file:///$COMPILED_RASCAL|"
-
-      - name: Copy test resources
-        working-directory: deps/rascal
-        env:
-          GENERATED_PARSERS: src/org/rascalmpl/library/lang/rascal/grammar/tests/generated_parsers
-        run: |
-          mkdir -p $COMPILED_RASCAL/$GENERATED_PARSERS
-          cp -r $GENERATED_PARSERS/* $COMPILED_RASCAL/$GENERATED_PARSERS/.
-
-      - name: Checkout integration-script
-        uses: actions/checkout@v4
-
-      - name: Copy compiled/rascal project files
-        run: |
-          cp compiled-pom.xml $COMPILED_RASCAL/pom.xml
-          mkdir -p $COMPILED_RASCAL/META-INF
-          cp compiled-manifest.mf $COMPILED_RASCAL/META-INF/RASCAL.MF
-
-      - name: Update rascal runtime dependency
-        working-directory: ${{ env.COMPILED_RASCAL }}
-        run: |
-          mvn -B versions:use-dep-version \
-            -Dincludes=org.rascalmpl:rascal \
-            -DdepVersion=${{ steps.rascal-runtime.outputs.rascal_runtime_version }} \
-            -DforceVersion=true \
-            -DprocessProperties
-
-      - name: Compile generated sources
-        working-directory: ${{ env.COMPILED_RASCAL }}
-        run: mvn compile
-
-      - name: Test compiled Rascal
-        working-directory: ${{ env.COMPILED_RASCAL }}
-        run: mvn test
 
       - name: Upload test output
         uses: actions/upload-artifact@v7
