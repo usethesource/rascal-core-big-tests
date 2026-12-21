@@ -97,6 +97,7 @@ jobs:
 
       - name: Upload test output
         uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: test-output
           path: compile-output/rascal/target/surefire-reports/*-output.txt
