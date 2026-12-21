@@ -18,8 +18,6 @@ env:
 jobs:
   test:
     runs-on: ubicloud-standard-4
-    env:
-      COMPILED_RASCAL: /tmp/compiled/rascal
     steps:
       - uses: actions/checkout@v7
         name: 'Checkout rascal (${{ inputs.rascal_branch_build }})'
@@ -95,10 +93,10 @@ jobs:
       - name: Compile & test Rascal
         env:
             JAVA_TOOL_OPTIONS: "-Djava.io.tmpdir=${{ runner.temp }}"
-        run: ./run-compile-and-test.sh deps/rascal $COMPILED_RASCAL
+        run: bash run-compile-and-test.sh deps/rascal
 
       - name: Upload test output
         uses: actions/upload-artifact@v7
         with:
           name: test-output
-          path: ${{ env.COMPILED_RASCAL }}/target/surefire-reports/*-output.txt
+          path: compile-output/rascal/target/surefire-reports/*-output.txt

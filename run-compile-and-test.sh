@@ -3,18 +3,12 @@
 set -euo pipefail
 
 RASCAL_DIR="${1:?Provide the location of Rascal as the first argument}"
-GENERATED_DIR="${2:-$(pwd)/compiled/rascal}"
 
-echo "*** Copy project files"
-mkdir -p "$GENERATED_DIR"/META-INF
-cp compiled-pom.xml "$GENERATED_DIR"/pom.xml
-cp compiled-manifest.mf "$GENERATED_DIR"/META-INF/RASCAL.MF
-
-echo "*** Clean generated files"
-rm -rf generated/src || true
-rm -rf generated/target || true
+# This needs to have the name `rascal`, so `|project://rascal/...|` locations work at runtime
+GENERATED_DIR="$(pwd)/compile-output/rascal"
 
 cd "$RASCAL_DIR"
+
 RASCAL_VERSION=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)
 echo "*** Rascal version under test: $RASCAL_VERSION"
 
@@ -22,12 +16,16 @@ echo "*** Install Rascal"
 mvn install -Drascal.compile.skip -Drascal.tutor.skip -DskipTests -Drascal.package.skip
 
 echo "*** Compile Rascal [generate Java code]"
+rm -rf "$GENERATED_DIR"/src || true
+rm -rf "$GENERATED_DIR"/target || true
+java -Xmx4G -jar target/rascal-"$RASCAL_VERSION".jar RascalGenerateSources \
+  --generatedDir "$GENERATED_DIR"
 
-# In order to be as flexible as possible with the generated folder path, we use the default and move the files afterwards.
-# Otherwise, we need to reliably convert a shell path to a Rascal source location.
-java -Xmx4G -jar target/rascal-"$RASCAL_VERSION".jar RascalGenerateSources
-
-cp -R generated/* "$GENERATED_DIR"/.
+echo "*** Copy test resources"
+# Copy some resources that are accessed using an absolute path in `ParserGeneratorTests`
+GENERATED_PARSERS=src/org/rascalmpl/library/lang/rascal/grammar/tests/generated_parsers
+mkdir -p "$GENERATED_DIR"/$GENERATED_PARSERS
+cp -R "$RASCAL_DIR"/$GENERATED_PARSERS/* "$GENERATED_DIR"/$GENERATED_PARSERS/.
 
 # Continue in dir with generated sources
 cd "$GENERATED_DIR"
@@ -37,11 +35,6 @@ mvn versions:use-dep-version -q -Dincludes=org.rascalmpl:rascal -DdepVersion="$R
 
 echo "*** Compile Rascal [compile generated Java]"
 mvn compile
-
-echo "*** Copy test resources"
-GENERATED_PARSERS=src/org/rascalmpl/library/lang/rascal/grammar/tests/generated_parsers
-mkdir -p "$GENERATED_DIR"/$GENERATED_PARSERS
-cp -R "$RASCAL_DIR"/$GENERATED_PARSERS/* "$GENERATED_DIR"/$GENERATED_PARSERS/.
 
 echo "*** Test Rascal [run compiled tests]"
 mvn test
