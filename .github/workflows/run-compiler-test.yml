@@ -24,7 +24,7 @@ jobs:
         with:
           repository: 'usethesource/rascal'
           ref: ${{ inputs.rascal_branch_build }}
-          path: '$GITHUB_WORKSPACE/rascal'
+          path: '$${{ github.workspace }}/rascal'
           submodules: true
 
       - uses: actions/checkout@v7
@@ -33,14 +33,14 @@ jobs:
         with:
           repository: 'usethesource/typepal'
           ref: ${{ inputs.typepal_branch_build }}
-          path: '$GITHUB_WORKSPACE/typepal'
+          path: '$${{ github.workspace }}/typepal'
 
       - uses: actions/setup-java@v6
         with:
           java-version: 11
           distribution: 'temurin'
           cache: 'maven'
-          cache-dependency-path: '$GITHUB_WORKSPACE/rascal/pom.xml'
+          cache-dependency-path: '$${{ github.workspace }}/rascal/pom.xml'
 
       # If a Typepal branch/tag to build `rascal.jar` **isn't** provided, then
       # the following three steps are skipped, and a Typepal dependency version
@@ -59,7 +59,7 @@ jobs:
           echo "typepal_dep_version=$(mvn help:evaluate -Dexpression=project.version -q -DforceStdout)" >> "$GITHUB_OUTPUT"
           # and setup the branch name for the integration test
           echo "TYPEPAL_COPY_BRANCH=${{ inputs.typepal_branch_build }}" >> "$GITHUB_ENV"
-        working-directory: $GITHUB_WORKSPACE/typepal
+        working-directory: $${{ github.workspace }}/typepal
 
       - name: Overwrite typepal dependency in rascal/pom.xml
         # In most cases, this step isn't needed as pom.xml normally points to
@@ -73,7 +73,7 @@ jobs:
             -DdepVersion=${{ steps.typepal-override.outputs.typepal_dep_version }} \
             -DforceVersion=true \
             -DprocessProperties
-        working-directory: $GITHUB_WORKSPACE/rascal
+        working-directory: $${{ github.workspace }}/rascal
 
       # in most cases, if typepal isn't changed, we read it from the pom.xml, to know which version to user
       - name: Infer typepal branch to be used in the ...-all tests
@@ -85,14 +85,17 @@ jobs:
         run: |
           version=$(mvn -ntp dependency:list | grep typepal | sed 's/.*org.rascalmpl:typepal:jar:\(.*\):.*/\1/')
           echo "TYPEPAL_COPY_BRANCH=v$version" >> "$GITHUB_ENV"
-        working-directory: $GITHUB_WORKSPACE/rascal
+        working-directory: $${{ github.workspace }}/rascal
 
-      - name: Checkout integration-script
+      - name: Checkout test script
         uses: actions/checkout@v7
+        with:
+          path: $${{ github.workspace }}/tests
 
       - name: Compile & test Rascal
         env:
             JAVA_TOOL_OPTIONS: "-Djava.io.tmpdir=${{ runner.temp }}"
+        working-directory: $${{ github.workspace }}/tests
         run: bash run-compile-and-test.sh $GITHUB_WORKSPACE/rascal
 
       - name: Upload test output
@@ -100,4 +103,4 @@ jobs:
         if: always()
         with:
           name: test-output
-          path: compile-output/rascal/target/surefire-reports/*-output.txt
+          path: $${{ github.workspace }}/tests/compile-output/rascal/target/surefire-reports/*-output.txt
